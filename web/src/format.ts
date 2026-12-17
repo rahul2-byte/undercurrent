@@ -72,3 +72,24 @@ export const KIND_HELP: Record<string, string> = {
 
 export const fmtSigned = (n: number, digits = 0): string =>
   `${n >= 0 ? "+" : "\u2212"}${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: digits })}`;
+
+// --- unusual trades ------------------------------------------------------------------------
+
+// Model A score: percentile among training-period orders, shown as "top x%".
+export function fmtTop(p: number): string {
+  const share = (1 - p) * 100;
+  if (share < 0.005) return "top 0.005%";
+  return `top ${share < 1 ? share.toFixed(2) : share < 10 ? share.toFixed(1) : share.toFixed(0)}%`;
+}
+
+// Model B score: a probability, usually small.
+export const fmtProb = (p: number): string => (p < 0.01 ? `${(p * 100).toFixed(2)}%` : `${(p * 100).toFixed(1)}%`);
+
+export const SPLIT_LABELS: Record<string, string> = {
+  train: "train",
+  embargo: "gap",
+  val: "validation",
+  test: "test",
+};
+
+export const fmtMinutes = (m: number): string => (m < 120 ? `${m.toFixed(0)} min` : `${(m / 60).toFixed(1)} h`);

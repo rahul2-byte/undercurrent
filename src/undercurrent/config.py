@@ -63,3 +63,15 @@ def baseline_moves_path() -> Path:
 
 def moves_eval_path() -> Path:
     return derived_dir() / "eval" / "moves_eval.json"
+
+
+def trade_scores_path() -> Path:
+    return derived_dir() / "trade_scores.parquet"
+
+
+def trade_eval_path() -> Path:
+    return derived_dir() / "eval" / "trade_anomaly_eval.json"
+
+
+def models_dir() -> Path:
+    return derived_dir() / "models"

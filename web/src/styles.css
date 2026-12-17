@@ -12,6 +12,8 @@
   --accent: #4db6ac;
   --accent-dim: #2d6e68;
   --error: #e0736b;
+  --amber: #e0a63c; /* unusual-trade highlights; red stays reserved for errors */
+  --amber-dim: #7a5a1e;
   --sans: "IBM Plex Sans", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   --s1: 8px;
@@ -373,4 +375,60 @@ table.narrow {
 }
 .crumb + h1 svg {
   vertical-align: 0;
+}
+
+/* Unusual trades ------------------------------------------------------------ */
+
+.reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 220px;
+  max-width: 460px;
+}
+.reasons li + li {
+  margin-top: 2px;
+}
+.hot {
+  color: var(--amber);
+}
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.set {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lede.tight {
+  max-width: 900px;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) 0 0;
+}
+.tabs .toggle button.on {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.dim {
+  color: var(--muted);
+}
+
+@media (max-width: 1400px) {
+  .reasons {
+    max-width: 320px;
+  }
+}
+button.addr {
+  white-space: nowrap;
 }

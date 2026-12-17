@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import type { BarsResponse, MarketDetail, MarketMoves, Trade, TradesResponse } from "../api";
+import type { BarsResponse, MarketDetail, MarketMoves, MarketUnusual, Trade, TradesResponse } from "../api";
 import Address from "../components/Address";
 import MoveTable from "../components/MoveTable";
 import PriceChart from "../components/PriceChart";
+import UnusualTable from "../components/UnusualTable";
 import Stat from "../components/Stat";
 import { fmtCents, fmtCount, fmtStatus, fmtUsd, fmtUsdExact, fmtUtc, WINDOW_LABELS } from "../format";
 import { useApi } from "../useApi";
@@ -16,6 +17,8 @@ export default function MarketPage() {
   const [interval, setInterval] = useState<"5m" | "1h">("1h");
   const bars = useApi<BarsResponse>(`/api/markets/${id}/bars?interval=${interval}`);
   const moves = useApi<MarketMoves>(`/api/markets/${id}/moves`);
+  const [unusualModel, setUnusualModel] = useState<"a" | "b">("a");
+  const unusual = useApi<MarketUnusual>(`/api/markets/${id}/unusual-trades?model=${unusualModel}&min_usd=100&limit=25`);
   const navigate = useNavigate();
 
   if (market.loading) return <p className="state">Loading market…</p>;
@@ -60,6 +63,7 @@ export default function MarketPage() {
         <PriceChart
           bars={bars.data.bars}
           moves={moves.data?.moves ?? []}
+          unusual={unusual.data?.orders ?? []}
           barSeconds={interval === "1h" ? 3600 : 300}
           onMoveClick={(moveId) => navigate(`/moves/${moveId}`)}
         />
@@ -71,6 +75,15 @@ export default function MarketPage() {
           <span className="kind kind-reverted">Reverted</span> mostly gone after 6 h
           <span className="kind kind-resolution">Resolution</span> the market resolved. Arrows mark where a move
           started (up or down); click one to open it.
+        </p>
+      )}
+      {m.is_focus && unusual.data && unusual.data.orders.length > 0 && (
+        <p className="legend muted">
+          <span>
+            <span className="swatch" />
+            Unusual order: one of this market's {unusual.data.orders.length} top-scored orders of $100 or more
+            ({unusualModel === "a" ? "Unusual" : "Pre-move"} score).
+          </span>
         </p>
       )}
 
@@ -90,6 +103,25 @@ export default function MarketPage() {
           )}
         </>
       )}
+
+      <div className="section-head">
+        <h2>Unusual trades</h2>
+        <div className="toggle" role="group" aria-label="Model">
+          <button type="button" className={unusualModel === "a" ? "on" : ""} onClick={() => setUnusualModel("a")}>
+            Unusual
+          </button>
+          <button type="button" className={unusualModel === "b" ? "on" : ""} onClick={() => setUnusualModel("b")}>
+            Pre-move
+          </button>
+        </div>
+        <span className="muted">Top 25 orders of $100 or more in this market. Times in UTC</span>
+      </div>
+      {unusual.error && <p className="state error">Could not load unusual trades: {unusual.error}</p>}
+      {unusual.loading && <p className="state">Loading unusual trades…</p>}
+      {unusual.data && unusual.data.orders.length === 0 && (
+        <p className="state">No scored orders of $100 or more in this market.</p>
+      )}
+      {unusual.data && unusual.data.orders.length > 0 && <UnusualTable items={unusual.data.orders} />}
 
       <RecentTrades marketId={m.id} />
     </>

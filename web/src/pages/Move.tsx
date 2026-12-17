@@ -4,6 +4,7 @@ import Address from "../components/Address";
 import MoveChart from "../components/MoveChart";
 import { Arrow, KindBadge } from "../components/MoveBits";
 import Stat from "../components/Stat";
+import UnusualTable from "../components/UnusualTable";
 import {
   fmtCents,
   fmtCount,
@@ -70,6 +71,19 @@ export default function MovePage() {
         <span className="muted">From 2 h before the start to 2 h after the end. Times in UTC</span>
       </div>
       {data.series.length === 0 ? <p className="state">No trades in this window.</p> : <MoveChart series={data.series} move={m} />}
+
+      <div className="section-head">
+        <h2>Before the move</h2>
+        <span className="muted">
+          Orders in the same direction in the 6 hours before the start trade, best Pre-move score first. Scores describe
+          how the order looked at the time; they are not evidence of anything.
+        </span>
+      </div>
+      {data.pre_move_orders.length === 0 ? (
+        <p className="state">No scored orders in this direction in the 6 hours before the start.</p>
+      ) : (
+        <UnusualTable items={data.pre_move_orders} showBefore />
+      )}
 
       <div className="section-head">
         <h2>Top wallets in the move</h2>

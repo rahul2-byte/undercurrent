@@ -164,4 +164,48 @@ export interface MoveDetail {
   top_wallets: WalletShare[];
   first_trades: Trade[];
   series: MinutePoint[];
+  pre_move_orders: PreMoveOrder[];
+}
+
+// --- trade anomaly model (HUB-45); mirrors the Unusual* models in api/schemas.py ----------------
+
+export interface UnusualOrder {
+  market_id: string;
+  window: string;
+  ts: number;
+  block_number: number;
+  log_index: number;
+  taker: string;
+  direction: 1 | -1; // on the YES scale: +1 pushes the YES price up
+  usd: number;
+  price: number;
+  n_fills: number;
+  label: 0 | 1 | null;
+  split: "train" | "embargo" | "val" | "test";
+  score_a: number; // percentile (0-1) of the Isolation Forest anomaly score
+  prob_b: number; // calibrated probability that a same-direction information move follows within 6 h
+  reasons: string[];
+}
+
+export interface UnusualOrderRow extends UnusualOrder {
+  question: string | null;
+  event_title: string | null;
+}
+
+export interface UnusualPage {
+  total: number;
+  limit: number;
+  offset: number;
+  model: "a" | "b";
+  items: UnusualOrderRow[];
+}
+
+export interface MarketUnusual {
+  market_id: string;
+  model: "a" | "b";
+  orders: UnusualOrder[];
+}
+
+export interface PreMoveOrder extends UnusualOrder {
+  minutes_before: number;
 }

@@ -166,6 +166,53 @@ class MinutePoint(BaseModel):
     n_trades: int
 
 
+class UnusualOrder(BaseModel):
+    """One scored taker order (a row of data/derived/trade_scores.parquet). See
+    docs/methods/trade-anomaly.md. `direction` is on the YES scale: +1 pushes the YES price up
+    (buys YES or sells NO), -1 pushes it down. `score_a` is the percentile (0-1) of the order's
+    Isolation Forest anomaly score among training-period orders; `prob_b` is the calibrated
+    probability that an `information` move in the same direction starts within 6 hours."""
+
+    market_id: str
+    window: str
+    ts: int
+    block_number: int
+    log_index: int
+    taker: str
+    direction: int
+    usd: float
+    price: float  # token-weighted YES price of the order's fills
+    n_fills: int
+    label: int | None  # weak label (1 preceded a move, 0 did not); null where undefined
+    split: str  # train | embargo | val | test
+    score_a: float
+    prob_b: float
+    reasons: list[str]
+
+
+class UnusualOrderRow(UnusualOrder):
+    question: str | None
+    event_title: str | None
+
+
+class UnusualPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    model: str
+    items: list[UnusualOrderRow]
+
+
+class MarketUnusual(BaseModel):
+    market_id: str
+    model: str
+    orders: list[UnusualOrder]
+
+
+class PreMoveOrder(UnusualOrder):
+    minutes_before: float  # minutes between the order and the move's start trade
+
+
 class MoveDetail(BaseModel):
     move: Move
     market: MarketDetail
@@ -173,3 +220,4 @@ class MoveDetail(BaseModel):
     top_wallets: list[WalletShare]
     first_trades: list[Trade]  # 25 trades from the start trade onward
     series: list[MinutePoint]  # 1-minute prices from 2 h before the start to 2 h after the end
+    pre_move_orders: list[PreMoveOrder] = []  # same-direction orders in the 6 h before the start

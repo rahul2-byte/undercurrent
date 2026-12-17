@@ -10,7 +10,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
-import type { Bar, Move } from "../api";
+import type { Bar, Move, UnusualOrder } from "../api";
 import { fmtUtc } from "../format";
 
 // Colours mirror the CSS variables in styles.css (the chart draws on a canvas, so it cannot
@@ -19,19 +19,24 @@ const COLORS = { text: "#8e9aa5", grid: "#1d2429", accent: "#4db6ac", volume: "#
 // Move markers: information = accent, reverted = grey, resolution = muted (dim accent).
 // Direction is the arrow shape, never red/green. Keep in sync with .kind-* in styles.css.
 const KIND_COLORS = { information: "#4db6ac", reverted: "#7d8791", resolution: "#2d6e68" };
+// Unusual orders: amber circles (red stays reserved for errors). Keep in sync with --amber.
+const AMBER = "#e0a63c";
 
 // YES-price line (in cents) on top, USD volume histogram in a second pane underneath.
 // Bar times are unix seconds and lightweight-charts treats them as UTC, so the axis is UTC.
 // `moves` adds one arrow per detected move at its start (snapped to the bar it falls in);
-// clicking an arrow calls onMoveClick with the move id.
+// clicking an arrow calls onMoveClick with the move id. `unusual` adds one amber circle per
+// bar that holds a top-scored order (the caller caps how many orders it passes).
 export default function PriceChart({
   bars,
   moves = [],
+  unusual = [],
   barSeconds = 3600,
   onMoveClick,
 }: {
   bars: Bar[];
   moves?: Move[];
+  unusual?: UnusualOrder[];
   barSeconds?: number;
   onMoveClick?: (id: string) => void;
 }) {
@@ -75,12 +80,11 @@ export default function PriceChart({
       },
     });
     price.setData(bars.map((b) => ({ time: b.t as UTCTimestamp, value: b.close * 100 })));
-    if (moves.length > 0 && bars.length > 0) {
+    if ((moves.length > 0 || unusual.length > 0) && bars.length > 0) {
       const barTimes = new Set(bars.map((b) => b.t));
-      const markers: SeriesMarker<UTCTimestamp>[] = moves
+      const moveMarkers: SeriesMarker<UTCTimestamp>[] = moves
         .map((m) => ({ m, t: Math.floor(m.start_ts / barSeconds) * barSeconds }))
         .filter(({ t }) => barTimes.has(t))
-        .sort((a, b) => a.t - b.t)
         .map(({ m, t }) => ({
           time: t as UTCTimestamp,
           position: m.direction === "up" ? ("belowBar" as const) : ("aboveBar" as const),
@@ -89,9 +93,27 @@ export default function PriceChart({
           id: m.move_id,
           size: 1.5,
         }));
+      // One circle per bar: the order passed first (the API returns best score first) wins.
+      const seen = new Set<number>();
+      const unusualMarkers: SeriesMarker<UTCTimestamp>[] = [];
+      for (const o of unusual) {
+        const t = Math.floor(o.ts / barSeconds) * barSeconds;
+        if (!barTimes.has(t) || seen.has(t)) continue;
+        seen.add(t);
+        unusualMarkers.push({
+          time: t as UTCTimestamp,
+          position: "inBar" as const,
+          shape: "circle" as const,
+          color: AMBER,
+          id: `u-${o.block_number}-${o.log_index}`,
+          size: 1.2,
+        });
+      }
+      const markers = [...moveMarkers, ...unusualMarkers].sort((a, b) => (a.time as number) - (b.time as number));
       createSeriesMarkers(price, markers);
       chart.subscribeClick((p) => {
-        if (p.hoveredObjectId && onMoveClick) onMoveClick(String(p.hoveredObjectId));
+        const id = p.hoveredObjectId ? String(p.hoveredObjectId) : "";
+        if (id && onMoveClick && moves.some((m) => m.move_id === id)) onMoveClick(id);
       });
     }
     const volume = chart.addSeries(
@@ -109,7 +131,7 @@ export default function PriceChart({
     chart.timeScale().fitContent();
     return () => chart.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, moves, barSeconds]);
+  }, [bars, moves, unusual, barSeconds]);
 
   return <div ref={host} className="chart" />;
 }

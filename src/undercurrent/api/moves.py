@@ -26,6 +26,7 @@ from undercurrent.api.schemas import (
     MovePage,
     MoveRow,
 )
+from undercurrent.api.trades import pre_move_orders
 
 router = APIRouter()
 
@@ -167,6 +168,7 @@ def get_move(move_id: str, db: Db) -> MoveDetail:
     return MoveDetail(
         move=mv, market=MarketDetail(**market[0]), total_usd=total_usd,
         top_wallets=wallets, first_trades=trades, series=series,
+        pre_move_orders=pre_move_orders(db, mv),
     )
 
 

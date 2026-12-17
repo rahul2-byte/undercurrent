@@ -23,6 +23,13 @@ SII-WANGZJ/Polymarket_data  ──────► data/raw/markets.parquet
                                     eval/moves_eval.json    detector evaluation vs a baseline
                                     eval/baseline_moves.parquet
                                               │
+                          undercurrent score-trades   (src/undercurrent/trades/)
+                                              ▼
+                                  data/derived/            (the scores layer)
+                                    trade_scores.parquet    one row per taker order: score_a, prob_b, label, reasons
+                                    eval/trade_anomaly_eval.json   test-split metrics, baselines, case studies
+                                    models/trade_models.joblib     Isolation Forest + boosted trees + calibrators
+                                              │
                                               │  read-only warehouse connection; derived files
                                               │  read with read_parquet in the same queries
                                               ▼
@@ -45,8 +52,16 @@ SII-WANGZJ/Polymarket_data  ──────► data/raw/markets.parquet
   Method and results: [methods/moves.md](methods/moves.md).
 - `src/undercurrent/api/moves.py`: the move endpoints (`/api/moves`, `/api/markets/{id}/moves`,
   `/api/moves/{id}`, `/api/eval/moves`).
-- `web/src/`: `pages/` (Overview, Markets, Market, Moves, Move), `components/` (tables, charts, move
-  badges), `api.ts` (types that mirror `schemas.py`), `format.ts` (USD, cents, UTC time).
+- `src/undercurrent/trades/`: the trade anomaly model. `core.py` (pure numpy: order features, weak
+  label, reasons), `stages.py` (worker jobs: wallet history by wallet-hash bucket, market features
+  by market chunk, join), `model.py` (Isolation Forest, gradient boosting, calibration), `evaluate.py`
+  (metrics and market-bootstrap), `report.py` (writes the evaluation JSON), `run.py` (orchestration,
+  guards, up to 4 worker processes). Method and results: [methods/trade-anomaly.md](methods/trade-anomaly.md).
+- `src/undercurrent/api/trades.py`: `/api/unusual-trades`, `/api/markets/{id}/unusual-trades`,
+  `/api/eval/trade-anomaly`, and the "before the move" orders that `/api/moves/{id}` now returns.
+- `web/src/`: `pages/` (Overview, Markets, Market, Moves, Move, Unusual), `components/` (tables, charts,
+  move badges, the unusual-trades table), `api.ts` (types that mirror `schemas.py`), `format.ts`
+  (USD, cents, UTC time).
 
 ## Conventions
 
@@ -65,16 +80,19 @@ The warehouse holds facts. Model outputs live in `data/derived/` as parquet/JSON
 output, so rebuilding the warehouse never wipes them and each can be regenerated alone
 ([decision 0005](decisions/0005-derived-outputs.md)). The API reads them with `read_parquet` through
 its read-only connection and returns empty results when a file does not exist yet. Moves are the first
-derived output; a move is identified by `move_id` (hash of market, window, start block, start log
+derived output, trade scores the second (`trade_scores.parquet`, one row per taker order, keyed by
+`(market_id, block_number, log_index)` of the order's first fill); a move is identified by `move_id` (hash of market, window, start block, start log
 index and direction), and its start is an exact trade (timestamp, block number, log index).
 
 ## Where the next tickets plug in
 
 - Price-move detector (HUB-44): done as described above; later pieces join to `moves.parquet` by
   `move_id` or by (market, trade key).
-- Trade and trader anomaly models, wash-trading (HUB-45, HUB-46): feature tables built from the
-  `trades` view, with scores written to `data/derived/` (not next to `market_stats`); the chart's
-  marker layer shows them. Red/amber stay reserved for these.
+- Trade anomaly model (HUB-45): done as described above. Amber marks unusual orders on the chart and
+  in tables; red stays reserved for errors. The reasons list per order (`reasons` column) is what the
+  LLM explainer should quote.
+- Trader anomaly and wash-trading (HUB-46): wallet-level scores in `data/derived/`, joined to
+  `trade_scores.parquet` by wallet (`taker`).
 - LLM move explainer (HUB-47): takes a detected move (`/api/moves/{id}` already returns its top wallets,
   first trades and 1-minute prices) plus the trades around it and returns text, served by a new API
   route and shown on the move page.
