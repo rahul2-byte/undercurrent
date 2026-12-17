@@ -5,6 +5,8 @@ import MovePage from "./pages/Move";
 import MovesPage from "./pages/Moves";
 import OverviewPage from "./pages/Overview";
 import UnusualPage from "./pages/Unusual";
+import WalletPage from "./pages/Wallet";
+import WalletsPage from "./pages/Wallets";
 
 // Shell: a top bar with the pages, and the routed page below it.
 export default function App() {
@@ -20,6 +22,7 @@ export default function App() {
             <NavLink to="/markets">Markets</NavLink>
             <NavLink to="/moves">Moves</NavLink>
             <NavLink to="/unusual">Unusual trades</NavLink>
+            <NavLink to="/wallets">Traders</NavLink>
           </nav>
         </div>
       </header>
@@ -31,6 +34,8 @@ export default function App() {
           <Route path="/moves" element={<MovesPage />} />
           <Route path="/moves/:id" element={<MovePage />} />
           <Route path="/unusual" element={<UnusualPage />} />
+          <Route path="/wallets" element={<WalletsPage />} />
+          <Route path="/wallets/:address" element={<WalletPage />} />
           <Route path="*" element={<p className="state">Page not found.</p>} />
         </Routes>
       </main>

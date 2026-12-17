@@ -75,3 +75,20 @@ def trade_eval_path() -> Path:
 
 def models_dir() -> Path:
     return derived_dir() / "models"
+
+
+def order_markouts_path() -> Path:
+    return derived_dir() / "order_markouts.parquet"
+
+
+def wallet_scores_path() -> Path:
+    return derived_dir() / "wallet_scores.parquet"
+
+
+def traders_eval_path() -> Path:
+    return derived_dir() / "eval" / "traders_eval.json"
+
+
+def wallet_wash_path() -> Path:
+    """Written by the wash-trading piece (HUB-51); may not exist."""
+    return derived_dir() / "wallet_wash.parquet"

@@ -1,5 +1,5 @@
-"""Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`
-and `serve`.
+"""Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
+`score-wallets` and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -32,6 +32,15 @@ def main(argv: list[str] | None = None) -> None:
                     help="only a reproducible random sample of N (market, window) pairs")
     st.add_argument("--workers", type=int, default=3, help="worker processes (at most 4)")
     st.add_argument("--keep-work", action="store_true", help="keep data/derived/trade_work/")
+    sw = sub.add_parser(
+        "score-wallets",
+        help="order markouts and trader scores; writes data/derived/order_markouts.parquet, "
+             "wallet_scores.parquet and eval/traders_eval.json",
+    )
+    sw.add_argument("--limit-markets", type=int, default=None,
+                    help="trial run on N sampled (market, window) pairs; writes to derived/dev/")
+    sw.add_argument("--workers", type=int, default=3, help="worker processes (at most 3)")
+    sw.add_argument("--keep-work", action="store_true", help="keep data/derived/wallet_work/")
     serve = sub.add_parser("serve", help="run the API on http://localhost:8000")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true", help="auto-restart on code changes")
@@ -65,6 +74,14 @@ def main(argv: list[str] | None = None) -> None:
 
         summary = score_trades(limit_markets=args.limit_markets, workers=args.workers,
                                keep_work=args.keep_work)
+        print(json.dumps(summary, indent=2, default=str))
+    elif args.command == "score-wallets":
+        import json
+
+        from undercurrent.wallets.run import score_wallets
+
+        summary = score_wallets(limit_markets=args.limit_markets, workers=args.workers,
+                                keep_work=args.keep_work)
         print(json.dumps(summary, indent=2, default=str))
     elif args.command == "serve":
         import uvicorn

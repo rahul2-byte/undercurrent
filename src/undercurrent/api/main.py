@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from undercurrent.api import moves, trades
+from undercurrent.api import moves, trades, wallets
 from undercurrent.api.db import open_warehouse
 from undercurrent.api.routes import router
 
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(router, prefix="/api")
     app.include_router(moves.router, prefix="/api")
     app.include_router(trades.router, prefix="/api")
+    app.include_router(wallets.router, prefix="/api")
     return app
 
 

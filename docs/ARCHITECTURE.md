@@ -59,6 +59,11 @@ SII-WANGZJ/Polymarket_data  ──────► data/raw/markets.parquet
   guards, up to 4 worker processes). Method and results: [methods/trade-anomaly.md](methods/trade-anomaly.md).
 - `src/undercurrent/api/trades.py`: `/api/unusual-trades`, `/api/markets/{id}/unusual-trades`,
   `/api/eval/trade-anomaly`, and the "before the move" orders that `/api/moves/{id}` now returns.
+- `src/undercurrent/wallets/`: order markouts and trader scores. Markouts per taker order, wallet
+  features per period, cluster-robust t, empirical-Bayes shrunk edge, sign-flip permutation p-values
+  with BH-FDR q-values, an Isolation Forest "unusual trader" percentile and the out-of-sample
+  persistence evaluation. Method, results and module notes: [methods/traders.md](methods/traders.md).
+- `src/undercurrent/api/wallets.py`: `/api/wallets`, `/api/wallets/{address}`, `/api/eval/traders`.
 - `web/src/`: `pages/` (Overview, Markets, Market, Moves, Move, Unusual), `components/` (tables, charts,
   move badges, the unusual-trades table), `api.ts` (types that mirror `schemas.py`), `format.ts`
   (USD, cents, UTC time).
@@ -91,9 +96,10 @@ index and direction), and its start is an exact trade (timestamp, block number, 
 - Trade anomaly model (HUB-45): done as described above. Amber marks unusual orders on the chart and
   in tables; red stays reserved for errors. The reasons list per order (`reasons` column) is what the
   LLM explainer should quote.
-- Trader anomaly and wash-trading (HUB-46): wallet-level scores in `data/derived/`, joined to
-  `trade_scores.parquet` by wallet (`taker`).
+- Trader scores (HUB-46): done as described above (`order_markouts.parquet`, `wallet_scores.parquet`).
+- Wash trading and linked wallets (HUB-51): writes `wallet_wash.parquet` (wallet, wash_usd, wash_share,
+  cluster_id, linked_group_id), which the wallet profile endpoint joins when present.
 - LLM move explainer (HUB-47): takes a detected move (`/api/moves/{id}` already returns its top wallets,
   first trades and 1-minute prices) plus the trades around it and returns text, served by a new API
   route and shown on the move page.
-- Wallet pages (HUB-48) and the evaluation page (HUB-49) are new React routes using the same API.
+- Wallet pages were built in HUB-46. The evaluation page (HUB-49) is a new React route over the `/api/eval/*` endpoints.
