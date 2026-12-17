@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
-import type { BarsResponse, MarketDetail, Trade, TradesResponse } from "../api";
+import { useNavigate, useParams } from "react-router";
+import type { BarsResponse, MarketDetail, MarketMoves, Trade, TradesResponse } from "../api";
 import Address from "../components/Address";
+import MoveTable from "../components/MoveTable";
 import PriceChart from "../components/PriceChart";
 import Stat from "../components/Stat";
 import { fmtCents, fmtCount, fmtStatus, fmtUsd, fmtUsdExact, fmtUtc, WINDOW_LABELS } from "../format";
@@ -14,6 +15,8 @@ export default function MarketPage() {
   const market = useApi<MarketDetail>(`/api/markets/${id}`);
   const [interval, setInterval] = useState<"5m" | "1h">("1h");
   const bars = useApi<BarsResponse>(`/api/markets/${id}/bars?interval=${interval}`);
+  const moves = useApi<MarketMoves>(`/api/markets/${id}/moves`);
+  const navigate = useNavigate();
 
   if (market.loading) return <p className="state">Loading market…</p>;
   if (market.error || !market.data) return <p className="state error">Could not load this market: {market.error}.</p>;
@@ -53,7 +56,40 @@ export default function MarketPage() {
       {m.is_focus && bars.error && <p className="state error">Could not load the chart: {bars.error}</p>}
       {m.is_focus && !bars.data && bars.loading && <p className="state">Loading chart…</p>}
       {m.is_focus && bars.data && bars.data.bars.length === 0 && <p className="state">No price bars for this market.</p>}
-      {m.is_focus && bars.data && bars.data.bars.length > 0 && <PriceChart bars={bars.data.bars} />}
+      {m.is_focus && bars.data && bars.data.bars.length > 0 && !moves.loading && (
+        <PriceChart
+          bars={bars.data.bars}
+          moves={moves.data?.moves ?? []}
+          barSeconds={interval === "1h" ? 3600 : 300}
+          onMoveClick={(moveId) => navigate(`/moves/${moveId}`)}
+        />
+      )}
+      {m.is_focus && bars.data && bars.data.bars.length > 0 && moves.loading && <p className="state">Loading chart…</p>}
+      {m.is_focus && moves.data && moves.data.moves.length > 0 && (
+        <p className="legend muted">
+          <span className="kind kind-information">Information</span> kept at least 30% after 6 h
+          <span className="kind kind-reverted">Reverted</span> mostly gone after 6 h
+          <span className="kind kind-resolution">Resolution</span> the market resolved. Arrows mark where a move
+          started (up or down); click one to open it.
+        </p>
+      )}
+
+      {m.is_focus && (
+        <>
+          <div className="section-head">
+            <h2>Price moves</h2>
+            <span className="muted">Times in UTC</span>
+          </div>
+          {moves.error && <p className="state error">Could not load moves: {moves.error}</p>}
+          {moves.loading && <p className="state">Loading moves…</p>}
+          {moves.data && moves.data.moves.length === 0 && (
+            <p className="state">No price moves detected in this market.</p>
+          )}
+          {moves.data && moves.data.moves.length > 0 && (
+            <MoveTable items={[...moves.data.moves].sort((a, b) => b.start_ts - a.start_ts)} />
+          )}
+        </>
+      )}
 
       <RecentTrades marketId={m.id} />
     </>

@@ -14,10 +14,13 @@ uv run scripts/download_data.py
 # 2. Build the warehouse (rebuilds from scratch, takes seconds to a minute or two)
 uv run undercurrent build-warehouse
 
-# 3. Start the API on http://localhost:8000  (interactive docs at /docs)
+# 3. Find price moves and evaluate the detector (about half a minute; writes data/derived/)
+uv run undercurrent detect-moves
+
+# 4. Start the API on http://localhost:8000  (interactive docs at /docs)
 uv run undercurrent serve
 
-# 4. In another terminal, start the website on http://localhost:5173
+# 5. In another terminal, start the website on http://localhost:5173
 export PATH=$HOME/.nvm/versions/node/v26.10.0/bin:$PATH
 cd web && npm install && npm run dev
 ```
@@ -34,5 +37,6 @@ uv run ruff check . && uv run pytest -q && (cd web && PATH="$HOME/.nvm/versions/
 ## Where to read more
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together
+- [docs/methods/moves.md](docs/methods/moves.md): the price-move detector and its evaluation
 - [docs/decisions/](docs/decisions/): why each design choice was made
 - [docs/ROADMAP.md](docs/ROADMAP.md): the planned tickets

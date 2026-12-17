@@ -1,9 +1,11 @@
 import { NavLink, Route, Routes } from "react-router";
 import MarketPage from "./pages/Market";
 import MarketsPage from "./pages/Markets";
+import MovePage from "./pages/Move";
+import MovesPage from "./pages/Moves";
 import OverviewPage from "./pages/Overview";
 
-// Shell: a top bar with the two pages that exist today, and the routed page below it.
+// Shell: a top bar with the pages, and the routed page below it.
 export default function App() {
   return (
     <>
@@ -15,6 +17,7 @@ export default function App() {
               Overview
             </NavLink>
             <NavLink to="/markets">Markets</NavLink>
+            <NavLink to="/moves">Moves</NavLink>
           </nav>
         </div>
       </header>
@@ -23,6 +26,8 @@ export default function App() {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/markets/:id" element={<MarketPage />} />
+          <Route path="/moves" element={<MovesPage />} />
+          <Route path="/moves/:id" element={<MovePage />} />
           <Route path="*" element={<p className="state">Page not found.</p>} />
         </Routes>
       </main>

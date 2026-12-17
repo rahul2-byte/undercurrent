@@ -1,4 +1,4 @@
-"""Command line entry point: `undercurrent build-warehouse` and `undercurrent serve`.
+"""Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves` and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -8,11 +8,21 @@ from __future__ import annotations
 
 import argparse
 
+from undercurrent import config
+
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="undercurrent", description="Undercurrent tools")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("build-warehouse", help="build data/warehouse.duckdb from the raw parquet files")
+    dm = sub.add_parser(
+        "detect-moves", help="find price moves; writes data/derived/moves.parquet (then evaluates)"
+    )
+    dm.add_argument("--limit-markets", type=int, default=None,
+                    help="only a reproducible random sample of N (market, window) pairs")
+    dm.add_argument("--workers", type=int, default=3, help="worker processes (at most 4)")
+    dm.add_argument("--no-eval", action="store_true", help="skip the evaluation step")
+    sub.add_parser("evaluate-moves", help="rerun only the evaluation (needs moves.parquet)")
     serve = sub.add_parser("serve", help="run the API on http://localhost:8000")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true", help="auto-restart on code changes")
@@ -22,6 +32,23 @@ def main(argv: list[str] | None = None) -> None:
         from undercurrent.warehouse.build import build_warehouse, format_summary
 
         print(format_summary(build_warehouse()))
+    elif args.command == "detect-moves":
+        import json
+
+        from undercurrent.moves.evaluate import evaluate
+        from undercurrent.moves.run import detect_moves
+
+        summary = detect_moves(limit_markets=args.limit_markets, workers=args.workers)
+        print(json.dumps(summary, indent=2))
+        if not args.no_eval and not args.limit_markets:
+            res = evaluate(workers=args.workers)
+            print(f"evaluation written to {config.moves_eval_path()} "
+                  f"({res['runtime_seconds']} s)")
+    elif args.command == "evaluate-moves":
+        from undercurrent.moves.evaluate import evaluate
+
+        res = evaluate()
+        print(f"evaluation written to {config.moves_eval_path()} ({res['runtime_seconds']} s)")
     elif args.command == "serve":
         import uvicorn
 

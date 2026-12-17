@@ -2,22 +2,39 @@ import {
   type AutoscaleInfo,
   ColorType,
   createChart,
+  createSeriesMarkers,
   HistogramSeries,
   LineSeries,
   type IChartApi,
+  type SeriesMarker,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
-import type { Bar } from "../api";
+import type { Bar, Move } from "../api";
 import { fmtUtc } from "../format";
 
 // Colours mirror the CSS variables in styles.css (the chart draws on a canvas, so it cannot
 // read CSS variables directly).
 const COLORS = { text: "#8e9aa5", grid: "#1d2429", accent: "#4db6ac", volume: "#3a4650" };
+// Move markers: information = accent, reverted = grey, resolution = muted (dim accent).
+// Direction is the arrow shape, never red/green. Keep in sync with .kind-* in styles.css.
+const KIND_COLORS = { information: "#4db6ac", reverted: "#7d8791", resolution: "#2d6e68" };
 
 // YES-price line (in cents) on top, USD volume histogram in a second pane underneath.
 // Bar times are unix seconds and lightweight-charts treats them as UTC, so the axis is UTC.
-export default function PriceChart({ bars }: { bars: Bar[] }) {
+// `moves` adds one arrow per detected move at its start (snapped to the bar it falls in);
+// clicking an arrow calls onMoveClick with the move id.
+export default function PriceChart({
+  bars,
+  moves = [],
+  barSeconds = 3600,
+  onMoveClick,
+}: {
+  bars: Bar[];
+  moves?: Move[];
+  barSeconds?: number;
+  onMoveClick?: (id: string) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,6 +75,25 @@ export default function PriceChart({ bars }: { bars: Bar[] }) {
       },
     });
     price.setData(bars.map((b) => ({ time: b.t as UTCTimestamp, value: b.close * 100 })));
+    if (moves.length > 0 && bars.length > 0) {
+      const barTimes = new Set(bars.map((b) => b.t));
+      const markers: SeriesMarker<UTCTimestamp>[] = moves
+        .map((m) => ({ m, t: Math.floor(m.start_ts / barSeconds) * barSeconds }))
+        .filter(({ t }) => barTimes.has(t))
+        .sort((a, b) => a.t - b.t)
+        .map(({ m, t }) => ({
+          time: t as UTCTimestamp,
+          position: m.direction === "up" ? ("belowBar" as const) : ("aboveBar" as const),
+          shape: m.direction === "up" ? ("arrowUp" as const) : ("arrowDown" as const),
+          color: KIND_COLORS[m.kind],
+          id: m.move_id,
+          size: 1.5,
+        }));
+      createSeriesMarkers(price, markers);
+      chart.subscribeClick((p) => {
+        if (p.hoveredObjectId && onMoveClick) onMoveClick(String(p.hoveredObjectId));
+      });
+    }
     const volume = chart.addSeries(
       HistogramSeries,
       {
@@ -72,7 +108,8 @@ export default function PriceChart({ bars }: { bars: Bar[] }) {
     if (panes.length > 1) panes[0].setStretchFactor(3);
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [bars]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bars, moves, barSeconds]);
 
   return <div ref={host} className="chart" />;
 }

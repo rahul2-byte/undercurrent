@@ -94,3 +94,74 @@ export interface TradesResponse {
   trades: Trade[];
   next_cursor: string | null;
 }
+
+// --- price moves (HUB-44); mirrors the Move* models in api/schemas.py ---------------------
+
+export type MoveKind = "information" | "reverted" | "resolution";
+
+export interface Move {
+  move_id: string;
+  market_id: string;
+  window: string;
+  direction: "up" | "down";
+  kind: MoveKind;
+  start_ts: number;
+  start_block: number;
+  start_log_index: number;
+  end_ts: number;
+  p_before: number;
+  p_end: number;
+  delta_pp: number;
+  delta_logit: number;
+  z: number;
+  horizon_min: number;
+  usd_volume: number;
+  n_trades: number;
+  n_wallets: number;
+  p_1h: number;
+  p_6h: number;
+  p_6h_observed: boolean;
+  retained: number;
+  start_method: string;
+}
+
+export interface MoveRow extends Move {
+  question: string;
+  event_title: string | null;
+}
+
+export interface MovePage {
+  total: number;
+  limit: number;
+  offset: number;
+  items: MoveRow[];
+}
+
+export interface MarketMoves {
+  market_id: string;
+  moves: Move[];
+}
+
+export interface WalletShare {
+  wallet: string;
+  usd_volume: number;
+  share: number;
+  n_trades: number;
+  net_yes_tokens: number;
+}
+
+export interface MinutePoint {
+  t: number;
+  p: number;
+  usd_volume: number;
+  n_trades: number;
+}
+
+export interface MoveDetail {
+  move: Move;
+  market: MarketDetail;
+  total_usd: number;
+  top_wallets: WalletShare[];
+  first_trades: Trade[];
+  series: MinutePoint[];
+}

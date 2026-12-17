@@ -44,3 +44,31 @@ export function fmtStatus(m: { closed: boolean; winner: string | null }): string
   if (!m.closed) return "Open";
   return m.winner ? `Resolved: ${m.winner}` : "Closed";
 }
+
+// --- price moves ---------------------------------------------------------------------------
+
+export const fmtPp = (pp: number): string => `${pp >= 0 ? "+" : "\u2212"}${Math.abs(pp).toFixed(1)} pp`;
+
+// "Kept" can be wild when a move is tiny (-725%): show it clamped to -100%..200%.
+export function fmtKept(x: number): string {
+  if (x < -1) return "< \u2212100%";
+  if (x > 2) return "> 200%";
+  return fmtPct0(x);
+}
+
+export const fmtPct0 = (x: number): string => `${(x * 100).toFixed(0)}%`;
+
+export const KIND_LABELS: Record<string, string> = {
+  information: "Information",
+  reverted: "Reverted",
+  resolution: "Resolution",
+};
+
+export const KIND_HELP: Record<string, string> = {
+  information: "Most of the move was still there 6 hours later",
+  reverted: "Less than 30% of the move was left 6 hours later",
+  resolution: "The market resolved: price went past 95¢/5¢ near its end and stayed",
+};
+
+export const fmtSigned = (n: number, digits = 0): string =>
+  `${n >= 0 ? "+" : "\u2212"}${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: digits })}`;

@@ -149,6 +149,28 @@ def _decode_cursor(cursor: str) -> tuple[int, int, int]:
     return ts, block, log
 
 
+def attach_hashes(db: duckdb.DuckDBPyConnection, market_id: str, trades: list[dict]) -> None:
+    """Add `transaction_hash` to trade rows (in place).
+
+    The sorted table does not store transaction hashes (see LEAN_COLUMNS in build.py), so they
+    are fetched from the parquet view for just these rows: the timestamp range is narrow, so
+    parquet min/max statistics let DuckDB skip nearly all files."""
+    if not trades:
+        return
+    times = [t["timestamp"] for t in trades]
+    hashes = {
+        (r["timestamp"], r["block_number"], r["log_index"]): r["transaction_hash"]
+        for r in rows(
+            db,
+            """SELECT timestamp, block_number, log_index, transaction_hash FROM trades
+               WHERE market_id = ? AND timestamp BETWEEN ? AND ?""",
+            [market_id, min(times), max(times)],
+        )
+    }
+    for t in trades:
+        t["transaction_hash"] = hashes[(t["timestamp"], t["block_number"], t["log_index"])]
+
+
 @router.get("/markets/{market_id}/trades", response_model=TradesResponse)
 def get_trades(
     market_id: str,
@@ -175,21 +197,6 @@ def get_trades(
             ORDER BY timestamp DESC, block_number DESC, log_index DESC LIMIT ?""",
         [*params, limit],
     )
-    if trades:
-        # The sorted table does not store transaction hashes (see LEAN_COLUMNS in build.py).
-        # Fetch them from the parquet view for just this page: the timestamp range is narrow,
-        # so parquet min/max statistics let DuckDB skip nearly all files.
-        lo, hi = trades[-1]["timestamp"], trades[0]["timestamp"]
-        hashes = {
-            (r["timestamp"], r["block_number"], r["log_index"]): r["transaction_hash"]
-            for r in rows(
-                db,
-                """SELECT timestamp, block_number, log_index, transaction_hash FROM trades
-                   WHERE market_id = ? AND timestamp BETWEEN ? AND ?""",
-                [market_id, lo, hi],
-            )
-        }
-        for t in trades:
-            t["transaction_hash"] = hashes[(t["timestamp"], t["block_number"], t["log_index"])]
+    attach_hashes(db, market_id, trades)
     next_cursor = _encode_cursor(trades[-1]) if len(trades) == limit else None
     return TradesResponse(market_id=market_id, trades=trades, next_cursor=next_cursor)

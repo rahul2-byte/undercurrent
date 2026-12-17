@@ -303,3 +303,74 @@ button.addr:hover:not(:disabled) {
     width: 240px;
   }
 }
+
+/* Price moves --------------------------------------------------------------- */
+
+.arrow {
+  fill: currentColor;
+  vertical-align: -1px;
+}
+.kind {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.kind-information {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+.kind-reverted {
+  color: #7d8791;
+  border-style: dashed;
+}
+.kind-resolution {
+  color: #5f9a93;
+  border-color: var(--border);
+}
+.legend {
+  margin: var(--s1) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.note {
+  margin: var(--s1) 0 0;
+  font-size: 13px;
+}
+.crumb {
+  margin: 0 0 var(--s1);
+  color: var(--muted);
+}
+.start {
+  margin: var(--s2) 0 0;
+}
+table.narrow {
+  max-width: 900px;
+}
+.chart-wrap {
+  position: relative;
+}
+.start-line {
+  display: none;
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 0;
+  border-left: 1px dashed var(--text);
+  pointer-events: none;
+}
+.start-line span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  font: 400 12px var(--mono);
+  color: var(--text);
+}
+.crumb + h1 svg {
+  vertical-align: 0;
+}

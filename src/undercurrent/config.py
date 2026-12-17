@@ -46,3 +46,20 @@ def markets_path() -> Path:
 
 def warehouse_path() -> Path:
     return data_dir() / "warehouse.duckdb"
+
+
+def derived_dir() -> Path:
+    """Model outputs (derived data), kept apart from the warehouse (docs/decisions/0005)."""
+    return data_dir() / "derived"
+
+
+def moves_path() -> Path:
+    return derived_dir() / "moves.parquet"
+
+
+def baseline_moves_path() -> Path:
+    return derived_dir() / "eval" / "baseline_moves.parquet"
+
+
+def moves_eval_path() -> Path:
+    return derived_dir() / "eval" / "moves_eval.json"

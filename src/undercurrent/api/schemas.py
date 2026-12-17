@@ -104,3 +104,72 @@ class TradesResponse(BaseModel):
     market_id: str
     trades: list[Trade]
     next_cursor: str | None  # pass as ?cursor= to get the next (older) page
+
+
+class Move(BaseModel):
+    """One detected price move (a row of data/derived/moves.parquet). See docs/methods/moves.md."""
+
+    move_id: str
+    market_id: str
+    window: str
+    direction: str  # up | down (of the YES price)
+    kind: str  # information | reverted | resolution
+    start_ts: int
+    start_block: int  # the start trade, exactly: timestamp + block + log index
+    start_log_index: int
+    end_ts: int
+    p_before: float
+    p_end: float
+    delta_pp: float  # signed, percentage points of YES price
+    delta_logit: float  # signed
+    z: float  # largest robust z over the horizons that fired
+    horizon_min: int  # the horizon (minutes) that gave that z
+    usd_volume: float  # in [start, end]
+    n_trades: int
+    n_wallets: int
+    p_1h: float  # YES price 1 h after the end (or last trade available)
+    p_6h: float
+    p_6h_observed: bool  # false when the data ends before 6 h of follow-up exist
+    retained: float  # (p_6h - p_before) / (p_end - p_before)
+    start_method: str  # band | anchor_level | fallback (how the start trade was found)
+
+
+class MoveRow(Move):
+    question: str
+    event_title: str | None
+
+
+class MovePage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[MoveRow]
+
+
+class MarketMoves(BaseModel):
+    market_id: str
+    moves: list[Move]
+
+
+class WalletShare(BaseModel):
+    wallet: str
+    usd_volume: float  # USD of trades in the move where this wallet is maker or taker
+    share: float  # of the move's total USD; each trade has two sides, so shares sum to 2
+    n_trades: int
+    net_yes_tokens: float  # YES-equivalent tokens bought (+) or sold (-) in the move
+
+
+class MinutePoint(BaseModel):
+    t: int  # minute start, unix seconds
+    p: float  # VWAP of YES price in that minute
+    usd_volume: float
+    n_trades: int
+
+
+class MoveDetail(BaseModel):
+    move: Move
+    market: MarketDetail
+    total_usd: float
+    top_wallets: list[WalletShare]
+    first_trades: list[Trade]  # 25 trades from the start trade onward
+    series: list[MinutePoint]  # 1-minute prices from 2 h before the start to 2 h after the end
