@@ -7,8 +7,8 @@ Portfolio project: finds unusual trades and traders in Polymarket data, explains
 - Repo: local-only git, no remote. Use the local flow (WORKFLOW.md §3b): worktree branch → checks → cross-model review → squash-merge to `main`.
 - Scope now: offline and local only. No hosting, no live feed until the user says so.
 - Check command (must pass before merge):
-  `uv run ruff check . && uv run pytest -q && (cd web && PATH="$HOME/.nvm/versions/node/v26.10.0/bin:$PATH" npm run build)`
-- Node: call it by that direct path; the nvm lazy-load wrapper loops in agent shells (HUB-13).
+  `uv run ruff check . && uv run pytest -q && (cd web && PATH="$HOME/.nvm/versions/node/v26.10.0/bin:$PATH" command npm run build)`
+- Node: put that bin dir on PATH and call `command npm` (the zsh nvm lazy-load function loops in agent shells, HUB-13).
 
 ## Rules
 - Polymarket's own sites are blocked in India. Never call polymarket.com hosts and never bypass the block (no proxies, VPNs or mirrors). Data comes from the Hugging Face dataset `SII-WANGZJ/Polymarket_data` and, later, public Polygon RPC.

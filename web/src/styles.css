@@ -1,0 +1,305 @@
+/* Undercurrent: a calm analytical tool. Dark slate, one muted teal accent, 8px spacing scale,
+   1px borders, no gradients or glows. Red/amber are reserved for anomalies (later tickets);
+   only errors use red today. */
+
+:root {
+  --bg: #0f1418;
+  --panel: #141a1f;
+  --border: #232b32;
+  --border-strong: #2f3943;
+  --text: #d9dfe4;
+  --muted: #8e9aa5;
+  --accent: #4db6ac;
+  --accent-dim: #2d6e68;
+  --error: #e0736b;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s5: 48px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  font: 400 14px/1.5 var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.muted {
+  color: var(--muted);
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Layout ------------------------------------------------------------------ */
+
+.topbar {
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.topbar-inner,
+main {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 var(--s4);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  height: 48px;
+}
+.brand {
+  font-weight: 600;
+  font-size: 15px;
+}
+nav {
+  display: flex;
+  gap: var(--s3);
+}
+nav a {
+  color: var(--muted);
+  padding: var(--s1) 0;
+  border-bottom: 2px solid transparent;
+}
+nav a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+nav a.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+main {
+  padding-top: var(--s4);
+  padding-bottom: var(--s5);
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0 0 var(--s1);
+  max-width: 1100px;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: var(--s4) 0 var(--s2);
+}
+.lede {
+  color: var(--muted);
+  margin: 0 0 var(--s3);
+  max-width: 900px;
+}
+
+/* Headline numbers --------------------------------------------------------- */
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.stat-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.stat-value {
+  font-size: 20px;
+  font-weight: 500;
+}
+.stat-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Tables ------------------------------------------------------------------- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 6px var(--s2) 6px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+  white-space: nowrap;
+  border-bottom-color: var(--border-strong);
+}
+th.num,
+td.num {
+  text-align: right;
+  padding-left: var(--s2);
+  padding-right: 0;
+  white-space: nowrap;
+}
+td.num + td:not(.num),
+th.num + th:not(.num) {
+  padding-left: var(--s3);
+}
+td.wide {
+  max-width: 560px;
+}
+tbody tr:hover {
+  background: var(--panel);
+}
+
+/* Controls ----------------------------------------------------------------- */
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: var(--s2) 0;
+}
+.spacer {
+  flex: 1;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px var(--s1);
+  height: 32px;
+}
+input[type="search"] {
+  width: 320px;
+  padding-left: 12px;
+}
+input::placeholder {
+  color: var(--muted);
+}
+button {
+  cursor: pointer;
+  padding: 0 var(--s2);
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Wallet / tx buttons look like text, not buttons. */
+button.addr {
+  font: 400 13px var(--mono);
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 0;
+  height: auto;
+}
+button.addr:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.toggle {
+  display: inline-flex;
+}
+.toggle button {
+  border-radius: 0;
+  height: 28px;
+  padding: 0 12px;
+}
+.toggle button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.toggle button:last-child {
+  border-radius: 0 4px 4px 0;
+  margin-left: -1px;
+}
+.toggle button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  position: relative;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s4) 0 var(--s2);
+}
+.section-head h2 {
+  margin: 0;
+}
+
+/* States ------------------------------------------------------------------- */
+
+.state {
+  color: var(--muted);
+  padding: var(--s2) 0;
+}
+.state.error {
+  color: var(--error);
+}
+.stale {
+  opacity: 0.6;
+}
+.more {
+  margin: var(--s2) 0 0;
+}
+
+/* Chart -------------------------------------------------------------------- */
+
+.chart {
+  height: 460px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+@media (max-width: 1400px) {
+  td.wide {
+    max-width: 380px;
+  }
+  input[type="search"] {
+    width: 240px;
+  }
+}

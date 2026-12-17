@@ -1,0 +1,48 @@
+"""Where the data lives and which time windows we study.
+
+Every other module asks this one for paths, so there is a single place to change them.
+The data directory comes from the UNDERCURRENT_DATA environment variable. Tests point it at
+a temporary folder, so they can never touch the real 5 GB download. The paths are functions,
+not constants, so they read the variable at call time and not once at import.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+DEFAULT_DATA_DIR = "data"
+
+# [start, end) in UTC. Same two slices that scripts/download_data.py fetches
+# (see docs/decisions/0001-data-slice.md).
+WINDOWS: dict[str, tuple[str, str]] = {
+    "election_2024": ("2024-10-01", "2024-12-01"),
+    "recent_2026": ("2026-10-15", "2026-12-13"),
+}
+
+
+def _unix(day: str) -> int:
+    return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC).timestamp())
+
+
+# window name -> (start_unix, end_unix), end exclusive
+WINDOW_BOUNDS: dict[str, tuple[int, int]] = {
+    name: (_unix(a), _unix(b)) for name, (a, b) in WINDOWS.items()
+}
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("UNDERCURRENT_DATA", DEFAULT_DATA_DIR))
+
+
+def trades_glob() -> str:
+    return str(data_dir() / "raw" / "trades" / "part-*.parquet")
+
+
+def markets_path() -> Path:
+    return data_dir() / "raw" / "markets.parquet"
+
+
+def warehouse_path() -> Path:
+    return data_dir() / "warehouse.duckdb"

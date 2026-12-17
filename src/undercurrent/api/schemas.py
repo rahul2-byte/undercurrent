@@ -1,0 +1,106 @@
+"""Response models (pydantic) for the API.
+
+Why explicit models: FastAPI turns them into validation, the /docs page and the shape the
+React app's TypeScript types mirror (web/src/api.ts). Changing a field here is a visible,
+reviewable change instead of an accident in some SQL string.
+All timestamps are unix seconds in UTC; prices are 0-1 (YES price) and money is USD.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+
+class WindowStat(BaseModel):
+    window: str
+    n_trades: int
+    usd_volume: float
+    n_markets: int
+    focus_trades: int
+    focus_usd_volume: float
+    focus_markets: int
+    first_ts: int
+    last_ts: int
+
+
+class MarketSummary(BaseModel):
+    id: str
+    question: str
+    event_title: str | None
+    event_slug: str | None
+    closed: bool
+    winner: str | None
+    is_focus: bool
+    window: str | None
+    n_trades: int
+    usd_volume: float
+    n_unique_wallets: int
+    last_yes_price: float | None
+    first_ts: int
+    last_ts: int
+
+
+class MarketDetail(MarketSummary):
+    slug: str | None
+    condition_id: str | None
+    answer1: str | None
+    answer2: str | None
+    neg_risk: bool
+    created_at: str | None
+    end_date: str | None
+
+
+class MarketPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[MarketSummary]
+
+
+class Overview(BaseModel):
+    n_trades: int
+    usd_volume: float
+    n_markets: int
+    n_focus_markets: int
+    n_wallets: int
+    first_ts: int
+    last_ts: int
+    windows: list[WindowStat]
+    top_markets: list[MarketSummary]
+
+
+class Bar(BaseModel):
+    t: int  # start of the bucket, unix seconds UTC
+    open: float
+    high: float
+    low: float
+    close: float
+    vwap: float | None
+    usd_volume: float
+    n_trades: int
+
+
+class BarsResponse(BaseModel):
+    market_id: str
+    interval: str
+    bars: list[Bar]
+
+
+class Trade(BaseModel):
+    timestamp: int
+    block_number: int
+    log_index: int
+    transaction_hash: str
+    maker: str
+    taker: str
+    taker_direction: str
+    side: str  # YES or NO: which outcome token was traded
+    price: float  # price of the traded token
+    yes_price: float  # the same trade expressed as a YES price
+    usd_amount: float
+
+
+class TradesResponse(BaseModel):
+    market_id: str
+    trades: list[Trade]
+    next_cursor: str | None  # pass as ?cursor= to get the next (older) page

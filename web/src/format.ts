@@ -1,0 +1,46 @@
+// Display helpers. One convention everywhere: YES prices are shown in cents (63.4¢),
+// money as compact USD ($1.2M), counts with thousands separators, times in UTC.
+
+const count = new Intl.NumberFormat("en-US");
+
+export const fmtCount = (n: number): string => count.format(n);
+
+export function fmtUsd(n: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+export function fmtUsdExact(n: number): string {
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export const fmtCents = (p: number | null): string => (p === null ? "n/a" : `${(p * 100).toFixed(1)}¢`);
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function fmtUtc(ts: number, seconds = false): string {
+  const d = new Date(ts * 1000);
+  const date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${seconds ? `:${pad(d.getUTCSeconds())}` : ""}`;
+  return `${date} ${time}`;
+}
+
+export function fmtDay(ts: number): string {
+  return fmtUtc(ts).slice(0, 10);
+}
+
+export const shorten = (hex: string): string =>
+  hex.length > 14 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
+
+export const WINDOW_LABELS: Record<string, string> = {
+  election_2024: "Election 2024",
+  recent_2026: "Recent 2026",
+};
+
+export function fmtStatus(m: { closed: boolean; winner: string | null }): string {
+  if (!m.closed) return "Open";
+  return m.winner ? `Resolved: ${m.winner}` : "Closed";
+}
