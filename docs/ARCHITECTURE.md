@@ -29,6 +29,10 @@ SII-WANGZJ/Polymarket_data  ──────► data/raw/markets.parquet
                                     trade_scores.parquet    one row per taker order: score_a, prob_b, label, reasons
                                     eval/trade_anomaly_eval.json   test-split metrics, baselines, case studies
                                     models/trade_models.joblib     Isolation Forest + boosted trees + calibrators
+                          undercurrent detect-wash   (src/undercurrent/wash/)
+                                    market_wash.parquet     reported vs wash-like USD per market, by detector
+                                    wash_pairs / wash_clusters / wash_edges / wallet_links / wallet_wash .parquet
+                                    eval/wash_eval.json     injection recall, decoy false positives, null calibration
                                               │
                                               │  read-only warehouse connection; derived files
                                               │  read with read_parquet in the same queries
@@ -64,6 +68,14 @@ SII-WANGZJ/Polymarket_data  ──────► data/raw/markets.parquet
   with BH-FDR q-values, an Isolation Forest "unusual trader" percentile and the out-of-sample
   persistence evaluation. Method, results and module notes: [methods/traders.md](methods/traders.md).
 - `src/undercurrent/api/wallets.py`: `/api/wallets`, `/api/wallets/{address}`, `/api/eval/traders`.
+- `src/undercurrent/wash/`: wash-like volume and linked wallets. `core.py` (pure numpy: token flow, self-matched
+  fills, FIFO pair round trips, ring peeling, deduplication), `links.py` (co-trading pairs, the shuffle null,
+  Benjamini-Hochberg, link-group splitting), `run.py` (chunked batch job over all markets, up to 3 workers,
+  aggregation of clusters, links, market and wallet tables), `evaluate.py` (synthetic injection with decoys,
+  link-test calibration and recall, real-data summary), `review.py` (the 80-row human review CSV). Method,
+  results and architecture notes: [methods/wash.md](methods/wash.md); choices: [decision 0009](decisions/0009-wash-detection-design.md).
+- `src/undercurrent/api/wash.py`: `/api/wash/markets`, `/api/wash/clusters`, `/api/wash/clusters/{id}`,
+  `/api/markets/{id}/wash`, `/api/eval/wash` (its pydantic schemas live in the same file).
 - `web/src/`: `pages/` (Overview, Markets, Market, Moves, Move, Unusual), `components/` (tables, charts,
   move badges, the unusual-trades table), `api.ts` (types that mirror `schemas.py`), `format.ts`
   (USD, cents, UTC time).
@@ -97,8 +109,11 @@ index and direction), and its start is an exact trade (timestamp, block number, 
   in tables; red stays reserved for errors. The reasons list per order (`reasons` column) is what the
   LLM explainer should quote.
 - Trader scores (HUB-46): done as described above (`order_markouts.parquet`, `wallet_scores.parquet`).
-- Wash trading and linked wallets (HUB-51): writes `wallet_wash.parquet` (wallet, wash_usd, wash_share,
-  cluster_id, linked_group_id), which the wallet profile endpoint joins when present.
+- Wash trading and linked wallets (HUB-51): done as described above. `detect-wash` writes `market_wash.parquet`,
+  `wash_pairs.parquet`, `wash_clusters.parquet`, `wash_edges.parquet`, `wallet_links.parquet`,
+  `wallet_wash.parquet` (wallet, wash_usd, wash_share, cluster_id, linked_group_id; the wallet profile endpoint
+  joins it) and `eval/wash_eval.json`. The Wash pages and the market page's "reported vs wash-adjusted volume"
+  read them. Funding links (Polygon RPC) are the next step.
 - LLM move explainer (HUB-47): takes a detected move (`/api/moves/{id}` already returns its top wallets,
   first trades and 1-minute prices) plus the trades around it and returns text, served by a new API
   route and shown on the move page.

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { BarsResponse, MarketDetail, MarketMoves, MarketUnusual, Trade, TradesResponse } from "../api";
 import Address from "../components/Address";
 import MoveTable from "../components/MoveTable";
 import PriceChart from "../components/PriceChart";
 import UnusualTable from "../components/UnusualTable";
 import Stat from "../components/Stat";
+import { fmtShare } from "../components/WashBits";
+import type { MarketWash } from "../components/WashTypes";
 import { fmtCents, fmtCount, fmtStatus, fmtUsd, fmtUsdExact, fmtUtc, WINDOW_LABELS } from "../format";
 import { useApi } from "../useApi";
 
@@ -19,6 +21,7 @@ export default function MarketPage() {
   const moves = useApi<MarketMoves>(`/api/markets/${id}/moves`);
   const [unusualModel, setUnusualModel] = useState<"a" | "b">("a");
   const unusual = useApi<MarketUnusual>(`/api/markets/${id}/unusual-trades?model=${unusualModel}&min_usd=100&limit=25`);
+  const wash = useApi<MarketWash>(`/api/markets/${id}/wash`);
   const navigate = useNavigate();
 
   if (market.loading) return <p className="state">Loading market…</p>;
@@ -43,6 +46,8 @@ export default function MarketPage() {
         <Stat label="First trade (UTC)" value={fmtUtc(m.first_ts)} />
         <Stat label="Last trade (UTC)" value={fmtUtc(m.last_ts)} />
       </div>
+
+      <WashSection wash={wash.data} />
 
       <div className="section-head">
         <h2>YES price and volume</h2>
@@ -124,6 +129,68 @@ export default function MarketPage() {
       {unusual.data && unusual.data.orders.length > 0 && <UnusualTable items={unusual.data.orders} />}
 
       <RecentTrades marketId={m.id} />
+    </>
+  );
+}
+
+// Reported vs wash-adjusted volume, with the part each detector found (each fill counted once).
+function WashSection({ wash }: { wash: MarketWash | null }) {
+  if (!wash || !wash.available) return null;
+  const w = wash.wash_usd ?? 0;
+  return (
+    <>
+      <div className="section-head">
+        <h2>Reported vs wash-adjusted volume</h2>
+        <span className="muted">
+          Wash-like = fills that change nobody's position (<Link to="/wash">method on the Wash page</Link>)
+        </span>
+      </div>
+      <div className="stats">
+        <Stat label="Reported" value={fmtUsd(wash.reported_usd ?? 0)} />
+        <Stat label="Wash-like" value={fmtUsd(w)} note={w > 0 ? `${fmtShare(wash.wash_share ?? 0)} of reported` : "none found"} />
+        <Stat label="Adjusted" value={fmtUsd(wash.adjusted_usd ?? 0)} />
+        <Stat label="Self-matched" value={fmtUsd(wash.self_usd ?? 0)} />
+        <Stat label="Pair round trips" value={fmtUsd(wash.round_trip_usd ?? 0)} note={`${fmtUsd(wash.round_trip_24h_usd ?? 0)} with a 24 h window`} />
+        <Stat label="Rings" value={fmtUsd(wash.ring_usd ?? 0)} />
+      </div>
+      {wash.top_pairs.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Top pairs</th>
+              <th className="num">Matched</th>
+              <th className="num">Round trips</th>
+              <th className="num">Median gap</th>
+              <th className="num">Cancellation</th>
+              <th className="num">Share of own volume</th>
+            </tr>
+          </thead>
+          <tbody>
+            {wash.top_pairs.map((p) => (
+              <tr key={p.wallet_a + p.wallet_b}>
+                <td className="mono">
+                  <Address value={p.wallet_a} /> · <Address value={p.wallet_b} />
+                </td>
+                <td className="num mono">{fmtUsd(p.matched_usd)}</td>
+                <td className="num mono">{fmtCount(p.n_matches)}</td>
+                <td className="num mono">{p.median_lag_s.toFixed(0)} s</td>
+                <td className="num mono">{p.cancellation.toFixed(2)}</td>
+                <td className="num mono">{fmtShare(p.share)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {wash.cluster_ids.length > 0 && (
+        <p className="muted note">
+          Clusters:{" "}
+          {wash.cluster_ids.map((c) => (
+            <span key={c}>
+              <Link to={`/wash/clusters/${c}`} className="mono">{c}</Link>{" "}
+            </span>
+          ))}
+        </p>
+      )}
     </>
   );
 }

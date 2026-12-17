@@ -8,7 +8,7 @@ Parent ticket: **HUB-42** Undercurrent (Polymarket market-integrity lab).
 | HUB-44 | Price-move detector | Done |
 | HUB-45 | Trade anomaly model | Done |
 | HUB-46 | Order markouts and trader scores (luck-adjusted skill, wallet pages) | Done |
-| HUB-51 | Wash trading, linked wallets and real volume (split from HUB-46) | In progress |
+| HUB-51 | Wash trading, linked wallets and real volume (split from HUB-46) | Done |
 | HUB-47 | LLM move explainer | Todo |
 | HUB-48 | Wallet pages and luck-adjusted skill | Covered by HUB-46 |
 | HUB-49 | Evaluation page and write-up | Todo |

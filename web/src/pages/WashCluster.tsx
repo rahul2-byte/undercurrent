@@ -1,0 +1,123 @@
+import { useMemo } from "react";
+import { Link, useParams } from "react-router";
+import Address from "../components/Address";
+import NetworkGraph, { type GraphEdge, type GraphNode } from "../components/NetworkGraph";
+import Stat from "../components/Stat";
+import { fmtShare } from "../components/WashBits";
+import type { ClusterDetail } from "../components/WashTypes";
+import { fmtCount, fmtUsd } from "../format";
+import { useApi } from "../useApi";
+import "../wash.css";
+
+// One wash-like cluster (`c-...`, from flagged pairs and rings that share wallets) or one linked
+// group (`l-...`, from co-trading). The graph shows wallets and the volume between them.
+export default function WashClusterPage() {
+  const { id } = useParams();
+  const { data, error, loading } = useApi<ClusterDetail>(`/api/wash/clusters/${id}`);
+
+  const graph = useMemo(() => {
+    if (!data) return { nodes: [] as GraphNode[], edges: [] as GraphEdge[] };
+    const linked = data.kind === "linked";
+    const nodes: GraphNode[] = data.members.map((m) => ({
+      id: m.wallet,
+      size: linked ? m.n_markets : m.volume,
+      hot: m.wash_share !== null && m.wash_share >= 0.1,
+      lines: linked
+        ? [`${m.n_markets} markets`, m.wash_share !== null ? `wash-like share ${fmtShare(m.wash_share)}` : "no wash-like volume"]
+        : [`volume ${fmtUsd(m.volume)}`, `net tokens ${m.net_tokens.toFixed(0)} of ${m.gross_tokens.toFixed(0)} gross`,
+           `${m.n_markets} markets`, m.wash_share !== null ? `wallet wash-like share ${fmtShare(m.wash_share)}` : ""].filter(Boolean),
+    }));
+    const edges: GraphEdge[] = data.edges.map((e) => ({
+      a: e.wallet_a,
+      b: e.wallet_b,
+      weight: linked ? e.n_markets : e.usd,
+      label: linked ? `${e.n_markets} markets, lift ${e.lift?.toFixed(0)}x` : `${fmtUsd(e.usd)} in ${e.n_markets} market(s)`,
+    }));
+    return { nodes, edges };
+  }, [data]);
+
+  if (loading) return <p className="state">Loading cluster…</p>;
+  if (error || !data) return <p className="state error">Could not load this cluster: {error}.</p>;
+  const linked = data.kind === "linked";
+
+  return (
+    <>
+      <p className="crumb"><Link to="/wash">Wash</Link> / {linked ? "linked group" : "cluster"}</p>
+      <h1>{linked ? "Linked group" : "Wash-like cluster"} <span className="mono muted">{data.id}</span></h1>
+      <div className="stats">
+        <Stat label="Wallets" value={fmtCount(data.n_wallets)} />
+        <Stat label="Markets" value={fmtCount(data.n_markets)} note={linked ? "most for any pair" : undefined} />
+        {!linked && <Stat label="Wash-like USD" value={fmtUsd(data.volume ?? 0)} />}
+        {!linked && <Stat label="Cancellation" value={(data.cancellation ?? 0).toFixed(2)} note="1 = nobody ends with tokens" />}
+        <Stat label={linked ? "Median lift" : "Score"} value={linked ? `${(data.score ?? 0).toFixed(0)}x` : (data.score ?? 0).toFixed(2)} />
+      </div>
+      <h2>Why it is flagged</h2>
+      <ul className="reasons">
+        {data.reasons.map((r) => <li key={r}>{r}</li>)}
+      </ul>
+
+      <div className="section-head">
+        <h2>Network</h2>
+        <span className="muted">
+          {data.edges_total > data.edges.length ? `Strongest ${fmtCount(data.edges.length)} of ${fmtCount(data.edges_total)} links. ` : ""}
+          Amber nodes: wallets with at least 10% wash-like volume overall.
+        </span>
+      </div>
+      <NetworkGraph nodes={graph.nodes} edges={graph.edges} />
+
+      <div className="section-head">
+        <h2>Members</h2>
+        <span className="muted">Net tokens is what the wallet ends up holding from these trades; near zero = flow cancels</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Wallet</th>
+            <th className="num">{linked ? "Markets (best pair)" : "Volume"}</th>
+            {!linked && <th className="num">Net tokens</th>}
+            {!linked && <th className="num">Gross tokens</th>}
+            {!linked && <th className="num">Net / gross</th>}
+            {!linked && <th className="num">Markets</th>}
+            <th className="num">Wallet wash-like share</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.members.map((m) => (
+            <tr key={m.wallet}>
+              <td className="mono"><Address value={m.wallet} /></td>
+              <td className="num mono">{linked ? fmtCount(m.n_markets) : fmtUsd(m.volume)}</td>
+              {!linked && <td className="num mono">{fmtCount(Math.round(m.net_tokens))}</td>}
+              {!linked && <td className="num mono">{fmtCount(Math.round(m.gross_tokens))}</td>}
+              {!linked && <td className="num mono">{m.net_share === null ? "n/a" : m.net_share.toFixed(2)}</td>}
+              {!linked && <td className="num mono">{fmtCount(m.n_markets)}</td>}
+              <td className="num mono">{m.wash_share === null ? "n/a" : fmtShare(m.wash_share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {!linked && (
+        <>
+          <div className="section-head"><h2>Markets</h2><span className="muted">Where the flagged volume sits</span></div>
+          {data.markets.length === 0 && <p className="state">No markets.</p>}
+          {data.markets.length > 0 && (
+            <table>
+              <thead>
+                <tr><th>Market</th><th>Pattern</th><th className="num">Volume</th></tr>
+              </thead>
+              <tbody>
+                {data.markets.map((m) => (
+                  <tr key={m.market_id}>
+                    <td className="wide"><Link to={`/markets/${m.market_id}`}>{m.question ?? m.market_id}</Link></td>
+                    <td>{m.kind.replace("round_trip", "round trip")}</td>
+                    <td className="num mono">{fmtUsd(m.usd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </>
+  );
+}

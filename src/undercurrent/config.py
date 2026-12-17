@@ -77,6 +77,16 @@ def models_dir() -> Path:
     return derived_dir() / "models"
 
 
+def wash_path(name: str) -> Path:
+    """Wash-trading outputs (HUB-51): wash_pairs, wash_clusters, wash_edges, wallet_links,
+    market_wash and wallet_wash parquet files in the derived folder."""
+    return derived_dir() / f"{name}.parquet"
+
+
+def wash_eval_path() -> Path:
+    return derived_dir() / "eval" / "wash_eval.json"
+
+
 def order_markouts_path() -> Path:
     return derived_dir() / "order_markouts.parquet"
 

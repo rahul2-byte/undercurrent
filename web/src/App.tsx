@@ -5,6 +5,8 @@ import MovePage from "./pages/Move";
 import MovesPage from "./pages/Moves";
 import OverviewPage from "./pages/Overview";
 import UnusualPage from "./pages/Unusual";
+import WashPage from "./pages/Wash";
+import WashClusterPage from "./pages/WashCluster";
 import WalletPage from "./pages/Wallet";
 import WalletsPage from "./pages/Wallets";
 
@@ -22,6 +24,7 @@ export default function App() {
             <NavLink to="/markets">Markets</NavLink>
             <NavLink to="/moves">Moves</NavLink>
             <NavLink to="/unusual">Unusual trades</NavLink>
+            <NavLink to="/wash">Wash</NavLink>
             <NavLink to="/wallets">Traders</NavLink>
           </nav>
         </div>
@@ -34,6 +37,8 @@ export default function App() {
           <Route path="/moves" element={<MovesPage />} />
           <Route path="/moves/:id" element={<MovePage />} />
           <Route path="/unusual" element={<UnusualPage />} />
+          <Route path="/wash" element={<WashPage />} />
+          <Route path="/wash/clusters/:id" element={<WashClusterPage />} />
           <Route path="/wallets" element={<WalletsPage />} />
           <Route path="/wallets/:address" element={<WalletPage />} />
           <Route path="*" element={<p className="state">Page not found.</p>} />

@@ -32,6 +32,17 @@ def main(argv: list[str] | None = None) -> None:
                     help="only a reproducible random sample of N (market, window) pairs")
     st.add_argument("--workers", type=int, default=3, help="worker processes (at most 4)")
     st.add_argument("--keep-work", action="store_true", help="keep data/derived/trade_work/")
+    dw = sub.add_parser(
+        "detect-wash",
+        help="find wash-like volume and linked wallets; writes data/derived/wash_*.parquet",
+    )
+    dw.add_argument("--limit-markets", type=int, default=None,
+                    help="dev run on a random sample of N markets (writes to derived/wash_dev/)")
+    dw.add_argument("--workers", type=int, default=3, help="worker processes (at most 3)")
+    dw.add_argument("--no-eval", action="store_true", help="skip the evaluation step")
+    dw.add_argument("--only-eval", action="store_true",
+                    help="skip detection; rerun the evaluation from the last run's summary")
+    dw.add_argument("--keep-work", action="store_true", help="keep the work folder")
     sw = sub.add_parser(
         "score-wallets",
         help="order markouts and trader scores; writes data/derived/order_markouts.parquet, "
@@ -75,6 +86,23 @@ def main(argv: list[str] | None = None) -> None:
         summary = score_trades(limit_markets=args.limit_markets, workers=args.workers,
                                keep_work=args.keep_work)
         print(json.dumps(summary, indent=2, default=str))
+    elif args.command == "detect-wash":
+        import json
+
+        from undercurrent.wash.run import detect_wash
+
+        if args.only_eval:
+            d = config.derived_dir() / ("wash_dev" if args.limit_markets else "")
+            summary = json.loads((d / "wash_summary.json").read_text())
+        else:
+            summary = detect_wash(limit_markets=args.limit_markets, workers=args.workers,
+                                  keep_work=args.keep_work)
+        print(json.dumps(summary, indent=2, default=str))
+        if not args.no_eval:
+            from undercurrent.wash.evaluate import evaluate
+
+            res = evaluate(summary, dev=bool(args.limit_markets))
+            print(f"evaluation written to {res['path']}")
     elif args.command == "score-wallets":
         import json
 
