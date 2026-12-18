@@ -1,8 +1,10 @@
 import { Link } from "react-router";
 import type { Overview } from "../api";
+import KeyFindings from "../components/eval/KeyFindings";
 import MarketTable from "../components/MarketTable";
 import Stat from "../components/Stat";
 import { fmtCount, fmtDay, fmtUsd, WINDOW_LABELS } from "../format";
+import "../eval.css";
 import { useApi } from "../useApi";
 
 export default function OverviewPage() {
@@ -23,6 +25,8 @@ export default function OverviewPage() {
         <Stat label="Markets" value={fmtCount(data.n_markets)} note={`${fmtCount(data.n_focus_markets)} in focus`} />
         <Stat label="Wallets" value={fmtCount(data.n_wallets)} />
       </div>
+
+      <KeyFindings />
 
       <h2>Time windows</h2>
       <table>

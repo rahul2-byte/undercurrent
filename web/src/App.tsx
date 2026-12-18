@@ -2,6 +2,7 @@ import { NavLink, Route, Routes } from "react-router";
 import MarketPage from "./pages/Market";
 import MarketsPage from "./pages/Markets";
 import MovePage from "./pages/Move";
+import EvaluationPage from "./pages/Evaluation";
 import MovesPage from "./pages/Moves";
 import OverviewPage from "./pages/Overview";
 import UnusualPage from "./pages/Unusual";
@@ -26,6 +27,7 @@ export default function App() {
             <NavLink to="/unusual">Unusual trades</NavLink>
             <NavLink to="/wash">Wash</NavLink>
             <NavLink to="/wallets">Traders</NavLink>
+            <NavLink to="/evaluation">Evaluation</NavLink>
           </nav>
         </div>
       </header>
@@ -41,6 +43,7 @@ export default function App() {
           <Route path="/wash/clusters/:id" element={<WashClusterPage />} />
           <Route path="/wallets" element={<WalletsPage />} />
           <Route path="/wallets/:address" element={<WalletPage />} />
+          <Route path="/evaluation" element={<EvaluationPage />} />
           <Route path="*" element={<p className="state">Page not found.</p>} />
         </Routes>
       </main>

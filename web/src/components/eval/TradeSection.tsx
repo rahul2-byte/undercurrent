@@ -1,0 +1,145 @@
+import { DotIntervalChart, Figure, ReliabilityChart, type RelBin, type Tone } from "./charts";
+import { fdate, fint, fmult, fpct, fx, list, num, str } from "./evalutil";
+import { Limits, ResultTable, Section } from "./Section";
+import type { Json } from "./useEvalData";
+import type { ApiState } from "../../useApi";
+
+const MODELS: { key: string; label: string; tone: Tone }[] = [
+  { key: "base_rate", label: "Base rate (no model)", tone: "base" },
+  { key: "big_trade_rule", label: "Big-trade rule", tone: "base" },
+  { key: "model_a", label: "Model A: Isolation Forest", tone: "amber" },
+  { key: "model_b", label: "Model B: boosted trees", tone: "ours" },
+  { key: "market_state_only", label: "Ablation: market-state only", tone: "dim" },
+];
+
+export default function TradeSection({ state }: { state: ApiState<Json> }) {
+  const d = state.data;
+  const m = (k: string, f: string) => `test.metrics.${k}.${f}`;
+  const base = num(d, "test.metrics.base_rate.pr_auc.value");
+
+  const table: string[][] = MODELS.map((mo) => {
+    const isBase = mo.key === "base_rate";
+    const v = (f: string) => num(d, m(mo.key, `${f}.value`));
+    const lo = (f: string) => num(d, m(mo.key, `${f}.ci_low`));
+    const hi = (f: string) => num(d, m(mo.key, `${f}.ci_high`));
+    const withCi = (f: string, dig: number) => {
+      const a = lo(f);
+      const b = hi(f);
+      return fx(v(f), dig) + (a !== null && b !== null ? ` (${fx(a, dig)} to ${fx(b, dig)})` : "");
+    };
+    return [
+      mo.label,
+      withCi("pr_auc", 4),
+      withCi("roc_auc", 2),
+      withCi("p_at_1000", 3),
+      isBase ? "1.0" : fmult(v("lift_pr_auc")),
+      isBase ? "n/a" : fx(num(d, `test.within_market_auc.${mo.key}.mean`), 2),
+    ];
+  });
+
+  const bins: RelBin[] = list(d, "test.calibration.platt.bins")
+    .map((b) => ({
+      pred: num(b, "mean_pred") ?? NaN,
+      obs: num(b, "observed") ?? NaN,
+      n: num(b, "n") ?? 0,
+    }))
+    .filter((b) => Number.isFinite(b.pred) && Number.isFinite(b.obs) && b.obs > 0);
+
+  const imp = list(d, "test.permutation_importance").slice(0, 6).map((e) => ({
+    label: str(e, "feature") ?? "n/a",
+    value: num(e, "pr_auc_drop"),
+  }));
+
+  const prRows = MODELS.map((mo) => {
+    const isBase = mo.key === "base_rate";
+    return {
+      label: mo.label.replace("Model A: ", "A: ").replace("Model B: ", "B: ").replace("Ablation: ", "Ablation: "),
+      value: num(d, m(mo.key, "pr_auc.value")),
+      lo: isBase ? null : num(d, m(mo.key, "pr_auc.ci_low")),
+      hi: isBase ? null : num(d, m(mo.key, "pr_auc.ci_high")),
+      tone: mo.tone,
+    };
+  }).filter((r) => r.label !== MODELS[0].label);
+
+  return (
+    <Section
+      id="trade-anomaly"
+      title="2. Trade anomaly"
+      verdict="Negative on order-level signal"
+      tone="negative"
+      state={state}
+      command="score-trades"
+    >
+      <p className="eval-text">
+        <strong>What we tested.</strong> Two scores for every taker order ({fint(num(d, "data.orders"))} of them): how unusual it is
+        (Model A, an Isolation Forest, no labels) and how much it looks like flow that comes before an information move (Model B,
+        boosted trees, trained on a weak label from our own move detector). Everything is judged on a later period (
+        {str(d, "test.time_range.0") ?? "n/a"} onwards, {fint(num(d, "test.markets"))} markets, {fint(num(d, "test.positives"))} positive orders,
+        base rate {fpct(num(d, "test.base_rate"), 2)}) with a six-hour gap between train and test, against a base rate and a big-trade rule.{" "}
+        <strong>What we found.</strong> Model B ranks orders {fmult(num(d, m("model_b", "lift_pr_auc.value")))} better than chance in
+        PR-AUC, and calibrates well. But a model that sees only the market's recent activity, with no property of the order or wallet, does as
+        well ({fmult(num(d, m("market_state_only", "lift_pr_auc.value")))}). The signal is that this market is about to move, not that this
+        order is informative. Model A is worse than chance at predicting moves (ROC-AUC {fx(num(d, m("model_a", "roc_auc.value")))}): the most
+        unusual orders are huge one-offs in quiet markets, which are less likely than average to precede a move. Unusual is a useful
+        description, not a predictor. This negative result is what motivated the markout approach in section 3.
+      </p>
+      <ResultTable
+        caption={`Trade anomaly: test period only; 95% intervals resample markets (generated ${fdate(str(d, "generated_at"))}).`}
+        cols={[
+          { h: "Model" },
+          { h: "PR-AUC", num: true },
+          { h: "ROC-AUC", num: true },
+          { h: "Precision at top 1,000", num: true },
+          { h: "PR-AUC lift", num: true },
+          { h: "Within-market ROC-AUC", num: true },
+        ]}
+        rows={table}
+      />
+      <p className="muted eval-note">
+        Calibration (Platt scaling fitted on validation): expected calibration error {fx(num(d, "test.calibration.platt.ece"), 4)}, Brier{" "}
+        {fx(num(d, "test.calibration.platt.brier"), 5)} against {fx(num(d, "test.calibration.platt.brier_base_rate_only"), 5)} for always predicting the base rate.
+        The binary big-trade rule flags {fint(num(d, "test.big_trade_rule_at_threshold.n_flagged"))} orders with precision{" "}
+        {fpct(num(d, "test.big_trade_rule_at_threshold.precision"))}, below the base rate.
+      </p>
+      <div className="eval-figs">
+        <Figure caption="PR-AUC on the test period">
+          <DotIntervalChart
+            title="PR-AUC by model with 95% intervals"
+            desc={`Test PR-AUC. Base rate ${fx(base, 4)}. ${prRows.map((r) => `${r.label}: ${fx(r.value, 4)}`).join("; ")}.`}
+            rows={prRows}
+            xLabel="PR-AUC (area under the precision-recall curve; higher is better)"
+            fmt={(x) => x.toFixed(3)}
+            ref={{ value: base, label: "base rate" }}
+          />
+        </Figure>
+        <Figure caption="Calibration of Model B (test period)">
+          <ReliabilityChart
+            title="Reliability plot for Model B"
+            desc={`Predicted against observed rate of pre-move orders in ${bins.length} probability bins; points near the diagonal mean well calibrated.`}
+            bins={bins}
+          />
+        </Figure>
+        <Figure caption="What Model B relies on (permutation importance)">
+          <DotIntervalChart
+            title="Permutation importance of the six most important features"
+            desc={`Drop in test PR-AUC when a feature is shuffled. ${imp.map((i) => `${i.label}: ${fx(i.value, 4)}`).join("; ")}.`}
+            rows={imp.map((i) => ({ ...i, tone: "dim" as Tone }))}
+            xLabel="Drop in test PR-AUC when the feature is shuffled"
+            fmt={(x) => x.toFixed(3)}
+          />
+        </Figure>
+      </div>
+      <Limits
+        doc="docs/methods/trade-anomaly.md"
+        items={[
+          "The label is weak: moves are themselves model outputs, many have public causes, and a positive order is not evidence of anything.",
+          "No order-level lift over the market-state ablation, so Model B is a market-activity detector.",
+          "One test window of a few weeks; election 2024 is training data only, so there is no out-of-time comparison.",
+          "Wallet age is truncated by the data windows: a wallet active before a window opened looks new.",
+          "Model A rewards large orders in thin markets and was never validated as a measure of what is interesting.",
+          "Calibration drifts at high scores because the base rate rose between validation and test.",
+        ]}
+      />
+    </Section>
+  );
+}

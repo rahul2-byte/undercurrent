@@ -1,0 +1,55 @@
+# Three-minute demo script
+
+Goal: show that the project finds patterns in a data set with no labels, and that it is honest about what each result is worth. Start the API and site first (see the README quick start). Screenshots of every page below are in `docs/img/`. All examples are from the real data at the time of writing; IDs are stable because they are hashes of the data.
+
+Wording rule for the whole demo: say "unusual", "wash-like", "linked", "edge distinguishable from luck". Never say a wallet is "insider", "cheating" or "manipulating".
+
+## The route
+
+### 0:00 Overview (`/`), 20 seconds
+Say: "Undercurrent is a lab over 147.7 million Polymarket trades in two windows, October to November 2024 and October to December 2026, from a public archive. The Key findings panel is live: every line is read from the evaluation files. Several of the lines say a method did not beat its baseline, and I left them in on purpose."
+
+Point at: the line "unsupervised unusual-order score scores below the base rate (ROC-AUC 0.40)".
+
+### 0:20 Market (`/markets/253591`), 20 seconds
+Market: "Will Donald Trump win the 2024 US Presidential Election?" (about $727.5M of volume, the largest in the data).
+Say: "This is the warehouse view: 2.5 million trades, 162,322 wallets, price and volume. Arrows are detected moves and amber dots are orders the anomaly model called unusual. The panel under the title compares reported with wash-adjusted volume: here it is $727.5M reported and nothing flagged, a clean market. I will show the opposite in a minute." Don't dwell; this proves the data layer works.
+
+### 0:40 Move (`/moves/3e242c7f9dc12159`), 35 seconds
+Move: "US x Iran Effective Ceasefire by November 22?", 2 December 2026. Price fell from 96.7 cents to 7.3 cents (-89.4 points, z-score 23.8) over 52 minutes on $43.0K and 514 trades from 116 wallets, and 100% of the move was still there six hours later, so it is labelled `information`.
+Say: "The detector dates the start to an exact trade (block 98,358,445, log index 307), found by a price-band test. Now the honest part: the 'Before the move' table lists 8 orders in the same direction in the six hours before, and the best pre-move score is 3.7% against a 1.6% base rate, with reasons 'no single standout'. The model sees nothing special before this move. That is consistent with the evaluation: the classifier detects busy markets, not informed orders."
+
+### 1:15 Traders (`/wallets`) and one wallet, 40 seconds
+Wallet: `0x997c…51f3` (open from the list sorted by edge, first-period filter, at least 100 orders).
+Say: "In the first period this address has 889 orders in 299 markets and an edge of +1.24 log-odds that is distinguishable from luck at 10% false discovery (q = 0.005). Skill is scored by markouts, what the price did after each order. In the second period the same address's edge is +0.17 with q = 0.99: not distinguishable from luck. Its maker share is 73%, so it is probably a market maker. The page says exactly this: 'most such wallets do not keep it'. Across all 23,532 wallets active in both periods, the top decile by first-period edge still beats the rest by +0.26 log-odds, and 76% of the significant ones stay positive, so skill persists on average even though this one address did not."
+
+### 1:55 Wash cluster (`/wash/clusters/c-86dd69151b`), 25 seconds
+Say: "37 wallets across 32 markets passing the same tokens around, $22.4M of wash-like volume. Wash-like means the pattern of fills; it says nothing about anyone's intent." Optionally contrast with the top market, Inter Milan Champions League (`/markets/507300`): $71.9M reported, $0.8M after removing wash-like volume (98.9% flagged). And the largest pair, in cluster `c-7ef7a1ab26`, is two addresses passing tokens back and forth 1,095 times, a median 26 seconds apart, $14.6M matched in one NFL MVP market and $31.2M across 8 markets.
+
+### 2:20 Evaluation (`/evaluation`), 40 seconds
+Say: "One section per model, each with a verdict, a table against baselines, charts and limitations. Three things to take away." Then, scrolling:
+1. Moves: "same recall as a 10-point rule, 0.015 against 1.14 false alarms per market-day".
+2. Trade anomaly: the PR-AUC chart: "Model B is 2.4 times the base rate, and the market-state-only ablation matches it. That ablation is why the next piece measures markouts instead."
+3. Wash: the decoy chart: "8.7% of market-maker look-alikes are flagged, and precision on real data is unmeasured; the human review labels are pending."
+
+Close: "The method that carries over is how to evaluate detectors with no labels: injection, nulls, time splits, ablations, and baselines on every claim."
+
+## Likely questions, short answers
+
+**How do you know the move detector works with no labels?** I inject jumps of known size into real series and measure recall, and I run the detector on a no-jump copy of each series to measure false alarms. Recall is 61.2%, no better than a fixed 10-point rule at 59.2%; the gain is fewer false alarms (0.015 against 1.14 per market-day) and exact start dating (94.2% of instant steps on the exact trade).
+
+**Isn't a model that matches an ablation a failure?** It is a finding. Order and wallet features add nothing beyond what the market's recent activity says: PR-AUC 0.0387 against 0.0397. I would rather report that than a 2.4x lift on a task that measures the wrong thing.
+
+**Why markouts?** A buyer and a seller at the same moment get opposite markouts, so "this market is about to move" cancels and what is left is directional skill. I then test it out of sample: rank on part 1, measure on part 2 after a one-day gap.
+
+**Why is hit rate as good as your edge score?** Mean markouts are heavy-tailed, so a robust statistic does well. Shrinkage gives the better estimate, hit rate the same or better top-decile gap (+0.335 against +0.263). I fixed the baselines before looking at the second period and report it as is.
+
+**Does a significant wallet mean insider trading?** No. It means the wallet's markout edge in that period is unlikely to be luck after correcting for testing many wallets. It does not say why, and it does not guarantee the edge persists: the demo wallet above passed in the first period (q = 0.005), but its second-period edge was not distinguishable from luck (q = 0.99). Market makers, funds and fast traders also show such edges; that wallet has a 73% maker share.
+
+**How reliable is the 5.65% wash share?** It is "wash-like by this rule", not a measured wash rate. On injected patterns the rule finds 95.6% of rings and 68.5% of pair round trips, but flags 8.7% of market-maker look-alikes, and there are no real-data labels yet. The gap between 17.4% (2024) and 0.08% (2026) mixes market mix and time, so I do not read it as a trend.
+
+**Why not use Polymarket's own API?** It is not reachable from the author's location, so the build uses a public archive and, as a next step, on-chain data.
+
+**What would you do next?** Label the 80-row wash review set to get precision, add funding links from Polygon RPC, a direction-aware order-level target, more time windows for a real out-of-time test, and evaluate the move explainer (in progress).
+
+**How was it built?** With AI coding agents, with every design and evaluation choice written down in `docs/decisions/`, and a review by a different model before each merge.
