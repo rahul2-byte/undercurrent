@@ -5,7 +5,7 @@ Portfolio project: finds unusual trades and traders in Polymarket data, explains
 ## Project facts
 - Plane: project `HUB`; parent ticket HUB-42. One sub-ticket per core piece.
 - Repo: private GitHub remote `origin` (`rahul2-byte/undercurrent`); push only when the user says so. Use the local flow (WORKFLOW.md §3b): worktree branch → checks → cross-model review → squash-merge to `main`.
-- Scope now: offline and local only. No hosting, no live feed until the user says so.
+- Scope now: local only, offline and live (the user asked for the live part on 2026-12-19; design in `docs/decisions/0011-live-design.md`). No hosting until the user says so.
 - Check command (must pass before merge):
   `uv run ruff check . && uv run pytest -q && (cd web && PATH="$HOME/.nvm/versions/node/v26.10.0/bin:$PATH" command npm run build)`
 - Node: put that bin dir on PATH and call `command npm` (the zsh nvm lazy-load function loops in agent shells, HUB-13).
