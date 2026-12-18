@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Polymarket market-integrity lab: warehouse, API and website over public trade data."
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.22",
     "duckdb>=2.0.1",
     "fastapi>=0.168.1",
     "joblib>=1.6",

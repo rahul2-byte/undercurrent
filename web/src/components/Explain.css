@@ -1,0 +1,154 @@
+/* Move explainer: timeline and explanation. Amber marks unusual orders; red is for errors only. */
+.explain-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0 var(--s4);
+  align-items: start;
+}
+@media (max-width: 1400px) {
+  .explain-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.headline {
+  margin: 0 0 var(--s2);
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--border-strong);
+  background: var(--panel);
+}
+.headline.claim {
+  border-left-color: var(--accent);
+}
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--s2);
+  border-left: 1px solid var(--border-strong);
+}
+.tl li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--s2);
+  padding: 6px var(--s1) 6px var(--s2);
+  margin-left: 4px;
+  border-radius: 3px;
+}
+.tl li::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.tl li.k-move_start::before,
+.tl li.k-move_end::before {
+  background: var(--accent);
+}
+.tl li.k-news::before {
+  background: var(--text);
+}
+.tl li.unusual::before {
+  background: var(--amber);
+}
+.tl li.unusual .tl-label {
+  color: var(--amber);
+}
+.tl li.hl {
+  background: var(--panel);
+  outline: 1px solid var(--accent);
+}
+.tl-time {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+.tl-time .tl-date {
+  display: block;
+  font-size: 12px;
+}
+.tl-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tl-label a {
+  color: var(--text);
+}
+.tl li.k-persist .tl-label,
+.tl li.k-persist .tl-time {
+  color: var(--muted);
+}
+.explain-card {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  padding: var(--s2);
+  margin-bottom: var(--s2);
+}
+.explain-card h3 {
+  margin: 0 0 var(--s1);
+  font-size: 14px;
+  display: flex;
+  gap: var(--s1);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.explain-card p {
+  margin: 0 0 var(--s1);
+  line-height: 1.55;
+}
+.driver {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 3px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.driver.unclear {
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
+.cite {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.cite.off {
+  color: var(--muted);
+  cursor: default;
+}
+.cite.on {
+  border-color: var(--accent);
+}
+.cited {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.caveats {
+  margin: var(--s1) 0 0;
+  padding-left: var(--s2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.flags {
+  margin: var(--s1) 0 0;
+  padding-left: var(--s2);
+  font-size: 12px;
+  color: var(--amber);
+}

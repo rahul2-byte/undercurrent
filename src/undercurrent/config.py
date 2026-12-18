@@ -102,3 +102,22 @@ def traders_eval_path() -> Path:
 def wallet_wash_path() -> Path:
     """Written by the wash-trading piece (HUB-51); may not exist."""
     return derived_dir() / "wallet_wash.parquet"
+
+
+# --- Move explainer (HUB-47) -------------------------------------------------------------
+# Universe: every `information` move plus the largest `reverted` moves, up to this many.
+EXPLAIN_MAX_REVERTED = 1500
+
+
+def explain_dir() -> Path:
+    """Evidence packs, rule-based explanations and LLM outputs (derived data)."""
+    return derived_dir() / "explain"
+
+
+def news_cache_dir() -> Path:
+    """One JSON file per GDELT request, keyed by query + window (see news/gdelt.py)."""
+    return derived_dir() / "news_cache"
+
+
+def explainer_eval_path() -> Path:
+    return derived_dir() / "eval" / "explainer_eval.json"

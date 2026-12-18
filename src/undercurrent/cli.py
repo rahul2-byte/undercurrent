@@ -1,5 +1,6 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
-`score-wallets` and `serve`.
+`score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `explain-rules`,
+`explain-moves`, `eval-explainer`) and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -52,6 +53,25 @@ def main(argv: list[str] | None = None) -> None:
                     help="trial run on N sampled (market, window) pairs; writes to derived/dev/")
     sw.add_argument("--workers", type=int, default=3, help="worker processes (at most 3)")
     sw.add_argument("--keep-work", action="store_true", help="keep data/derived/wallet_work/")
+    be = sub.add_parser("build-evidence", help="evidence packs (no news yet) for the explainer "
+                                               "universe; writes derived/explain/packs_base.jsonl")
+    be.add_argument("--limit", type=int, default=None, help="only the N largest moves (dev)")
+    fn = sub.add_parser("fetch-news", help="GDELT pass: one request every 6 s, cached, resumable")
+    fn.add_argument("--n-info", type=int, default=700, help="largest information moves to search")
+    fn.add_argument("--n-reverted", type=int, default=100, help="largest reverted moves (contrast)")
+    fn.add_argument("--max-minutes", type=float, default=90, help="stop after this long")
+    sub.add_parser("explain-rules", help="assemble packs: news, timeline, rule-based explanation, "
+                   "grounding, evaluation JSON and the hand-label CSV")
+    em = sub.add_parser("explain-moves", help="LLM explanations (Claude Haiku 5.5); needs "
+                        "credentials unless --dry-run")
+    em.add_argument("--limit", type=int, default=None, help="only the N largest moves")
+    em.add_argument("--batch", action="store_true",
+                    help="use the Message Batches API (50%% cheaper)")
+    em.add_argument("--dry-run", action="store_true",
+                    help="write the request payloads and a cost estimate; no API call")
+    em.add_argument("--collect", metavar="BATCH_ID", default=None,
+                    help="fetch the results of a finished batch started earlier")
+    sub.add_parser("eval-explainer", help="rescore explainer_eval.json (incl. hand labels)")
     serve = sub.add_parser("serve", help="run the API on http://localhost:8000")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true", help="auto-restart on code changes")
@@ -111,6 +131,26 @@ def main(argv: list[str] | None = None) -> None:
         summary = score_wallets(limit_markets=args.limit_markets, workers=args.workers,
                                 keep_work=args.keep_work)
         print(json.dumps(summary, indent=2, default=str))
+    elif args.command == "build-evidence":
+        from undercurrent.explain.pack import build_base_packs, write_base_packs
+
+        print("wrote", write_base_packs(build_base_packs(limit=args.limit)))
+    elif args.command == "fetch-news":
+        import json
+
+        from undercurrent.news.run import run_pass
+
+        print(json.dumps(run_pass(args.n_info, args.n_reverted, log=lambda m: print(m, flush=True),
+                                  max_minutes=args.max_minutes),
+                         indent=2))
+    elif args.command in ("explain-rules", "eval-explainer"):
+        from undercurrent.explain.pipeline import explain_rules, rescore
+
+        print(explain_rules() if args.command == "explain-rules" else rescore())
+    elif args.command == "explain-moves":
+        from undercurrent.explain.llm import cli_explain_moves
+
+        raise SystemExit(cli_explain_moves(args.limit, args.batch, args.dry_run, args.collect))
     elif args.command == "serve":
         import uvicorn
 

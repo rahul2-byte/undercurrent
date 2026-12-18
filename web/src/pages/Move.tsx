@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { MoveDetail } from "../api";
 import Address from "../components/Address";
+import Explain from "../components/Explain";
+import type { MoveExplanation } from "../components/ExplainTypes";
+import Timeline from "../components/Timeline";
 import MoveChart from "../components/MoveChart";
 import { Arrow, KindBadge } from "../components/MoveBits";
 import Stat from "../components/Stat";
@@ -25,6 +29,8 @@ import { useApi } from "../useApi";
 export default function MovePage() {
   const { id } = useParams();
   const { data, error, loading } = useApi<MoveDetail>(`/api/moves/${id}`);
+  const ex = useApi<MoveExplanation>(`/api/moves/${id}/explanation`);
+  const [picked, setPicked] = useState<string | null>(null);
 
   if (loading) return <p className="state">Loading move…</p>;
   if (error || !data) return <p className="state error">Could not load this move: {error}.</p>;
@@ -71,6 +77,31 @@ export default function MovePage() {
         <span className="muted">From 2 h before the start to 2 h after the end. Times in UTC</span>
       </div>
       {data.series.length === 0 ? <p className="state">No trades in this window.</p> : <MoveChart series={data.series} move={m} />}
+
+      <div className="explain-grid">
+        <section>
+          <div className="section-head">
+            <h2>Timeline</h2>
+            <span className="muted">Exact for trades, about ±15 min for news. Times in UTC</span>
+          </div>
+          {ex.loading && <p className="state">Loading timeline…</p>}
+          {ex.error === "Not found" && (
+            <p className="state">No timeline was built for this move: it is outside the explainer's set of moves.</p>
+          )}
+          {ex.error && ex.error !== "Not found" && <p className="state error">Could not load the timeline: {ex.error}.</p>}
+          {ex.data && <Timeline data={ex.data} highlight={picked} />}
+        </section>
+        <section>
+          <div className="section-head">
+            <h2>Explanation</h2>
+            <span className="muted">Descriptive, not a finding about any trader</span>
+          </div>
+          {ex.loading && <p className="state">Loading explanation…</p>}
+          {ex.error === "Not found" && <p className="state">No explanation for this move.</p>}
+          {ex.error && ex.error !== "Not found" && <p className="state error">Could not load the explanation.</p>}
+          {ex.data && <Explain data={ex.data} active={picked} onPick={setPicked} />}
+        </section>
+      </div>
 
       <div className="section-head">
         <h2>Before the move</h2>
