@@ -1,4 +1,4 @@
-"""Endpoints for wash-like trading and linked wallets (HUB-51).
+"""Endpoints for wash-like trading and linked wallets.
 
 The outputs of `detect-wash` are derived data (docs/decisions/0005): market_wash.parquet,
 wash_pairs.parquet, wash_clusters.parquet, wash_edges.parquet, wallet_links.parquet and

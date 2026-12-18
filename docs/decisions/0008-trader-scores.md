@@ -1,15 +1,15 @@
 # 0008: Trader scores: markouts, luck adjustment, periods and evaluation
 
 ## Context
-HUB-45 could not separate "informed order" from "market about to move" (a market-state-only ablation matched it).
-HUB-46 scores wallets. There is no ground truth for informed trading, so the central question is whether a wallet's
+The trade anomaly model could not separate "informed order" from "market about to move" (a market-state-only ablation matched it).
+This piece scores wallets. There is no ground truth for informed trading, so the central question is whether a wallet's
 past edge predicts its future edge. Method and results: [methods/traders.md](../methods/traders.md).
 
 ## Decisions
 1. **Markouts, not the pre-move label, are the wallet's outcome.** Direction x change of logit price (clipped to
    1%..99%) at 5 min / 1 h / 6 h / 24 h, from the last trade strictly after the order's block. Missing is NaN, never 0;
    horizons crossing the data end are flagged. Logit because a move from 5% to 10% is more information than 50% to 55%.
-2. **Primary horizon 6 h, fixed in advance** (it matches the HUB-45 label horizon); 1 h and 24 h are reported as a
+2. **Primary horizon 6 h, fixed in advance** (it matches the trade anomaly label horizon); 1 h and 24 h are reported as a
    sensitivity check only.
 3. **Periods with a gap.** p1 ends 19 Nov, p2 starts 20 Nov: the 24 h gap keeps p2 prices out of p1 markouts. Hold-to-
    resolution ROI in p1 counts only markets whose last trade was before 19 Nov 00:00 UTC (the end of p1). The first
@@ -44,4 +44,4 @@ past edge predicts its future edge. Method and results: [methods/traders.md](../
   rank about as well as the shrunk edge; the page says "best estimate", not "best ranking".
 - The edge is in log-odds, so tiny orders near resolution top the edge ranking. A dollar-weighted edge is next work.
 - Rerun `score-wallets` after `score-trades` (it reads `trade_scores.parquet`, including labels).
-- HUB-51's wash file is only displayed; wash wallets are not removed from any statistic.
+- The wash detector's file is only displayed; wash wallets are not removed from any statistic.

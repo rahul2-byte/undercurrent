@@ -1,4 +1,4 @@
-# Trade anomaly model (HUB-45)
+# Trade anomaly model
 
 Code: `src/undercurrent/trades/`. Command: `uv run undercurrent score-trades` (about 13 minutes, peak
 5.5 GB with 3 workers, on the full data). Outputs: `data/derived/trade_scores.parquet` (one row per
@@ -105,7 +105,7 @@ geopolitics 0.089 / 0.096 / 0.022 / 0.018 (2.1%); economy 0.033 / 0.025 / 0.017 
 ## Reasons
 Each order gets up to 4 plain-language reasons from its feature values ("larger than every one of this market's last 500 orders (6107x the
 typical order)", "wallet's first order in our data", "swept 13 price levels", "bought YES at 4¢ (longshot)"). 18% of orders have at least one; size,
-price and timing reasons need USD 50 or more. The explainer (HUB-47) can quote them.
+price and timing reasons need USD 50 or more. The explainer can quote them.
 
 ## Case studies (in the eval JSON)
 Top 10 test orders by A: USD 182 to 71k orders (most USD 4k+) that are larger than everything the market saw recently (e.g. a USD 71,232 order

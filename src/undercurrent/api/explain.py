@@ -1,4 +1,4 @@
-"""Endpoints for the move explainer (HUB-47): one move's evidence timeline and explanation, the
+"""Endpoints for the move explainer: one move's evidence timeline and explanation, the
 explanations feed and the explainer evaluation.
 
 Data: derived/explain/packs.parquet (one JSON evidence pack per move), explanations.parquet (one

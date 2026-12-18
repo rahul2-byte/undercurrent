@@ -2,10 +2,11 @@
 BH q-values, and the unusual-trader model (Isolation Forest) with plain-language reasons.
 
 Everything for one period uses that period's rows only. The one cross-period object is the
-Isolation Forest: fitted on p1 (the past) and applied to every period, as in HUB-45.
+Isolation Forest: fitted on p1 (the past) and applied to every period, as in the trade
+anomaly model.
 
 Choices (see docs/decisions/0008-trader-scores.md):
-  * primary horizon 6 h, fixed before any result was looked at (it is also the HUB-45 label
+  * primary horizon 6 h, fixed before any result was looked at (it is also the trade anomaly label
     horizon); 1 h and 24 h are computed as a sensitivity check;
   * tested wallets: at least 30 orders and 20 markets with an observed 6 h markout. 20 markets
     gives the sign-flip test 2**20 distinct outcomes (exact minimum p 9.5e-7). The test is Monte

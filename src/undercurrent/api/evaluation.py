@@ -1,4 +1,4 @@
-"""Evaluation index endpoint (HUB-49): which evaluation files exist and when they were written.
+"""Evaluation index endpoint: which evaluation files exist and when they were written.
 
 What: `GET /api/eval` lists the four model evaluations (moves, trade anomaly, traders, wash)
 with `available` and `generated_at`, read from the JSON files in derived/eval/.

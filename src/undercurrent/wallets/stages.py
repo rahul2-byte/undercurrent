@@ -1,10 +1,10 @@
 """Worker jobs of the trader pipeline: markouts per market chunk, wallet aggregates per address
 bucket, and the one scan of raw fills for maker share and first appearance.
 
-Why this split: markouts need all trades of a market (chunk by market, like HUB-44/45); wallet
-statistics need all orders of a wallet (bucket by the first hex digit of the address, which the
-sorted order_markouts file can serve with row-group pruning). Both stay far below the 3 GB
-DuckDB limit per job.
+Why this split: markouts need all trades of a market (chunk by market, like the move and trade
+jobs); wallet statistics need all orders of a wallet (bucket by the first hex digit of the address,
+which the sorted order_markouts file can serve with row-group pruning). Both stay far below the 3
+GB DuckDB limit per job.
 """
 
 from __future__ import annotations

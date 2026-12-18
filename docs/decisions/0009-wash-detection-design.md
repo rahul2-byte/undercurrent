@@ -1,7 +1,7 @@
 # 0009: Wash-trading detection: token flow, thresholds, null model and evaluation
 
 ## Context
-HUB-51 finds wash-like volume (fills that change nobody's position) and linked wallets, and reports a
+The wash detector finds wash-like volume (fills that change nobody's position) and linked wallets, and reports a
 wash-adjusted "real volume" per market. There are no labels, and the dataset has no funding transfers.
 The method is in [methods/wash.md](../methods/wash.md); this file keeps the decisions and the reasons.
 Wording everywhere: "wash-like", "self-matched", "linked". A pattern in fills says nothing about intent.

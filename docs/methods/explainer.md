@@ -1,4 +1,4 @@
-# Move explainer (HUB-47)
+# Move explainer
 
 Code: `src/undercurrent/explain/` (packs, timeline, rules, grounding, LLM, evaluation) and
 `src/undercurrent/news/` (GDELT client, queries, relevance, the news pass). Outputs in `data/derived/explain/` and
@@ -15,9 +15,9 @@ check the citation: `move:<id>`, `trade:<block>:<log>` (the start trade), `order
 order), `wallet:<address>`, `news:<hash of URL>`, `persist:<move>:1h|6h`. Contents: market question and event,
 kind, direction; the start trade (second, block, log index); p_before to p_end, delta pp, z, horizon, persistence;
 a price path (1-minute VWAP, from 2 h before the start to 2 h after the end, bucketed to at most 240 points);
-the top 5 wallets in the move with their trader scores (shrunk 6 h edge, q value, unusual percentile, from
-HUB-46) and wash share and cluster (HUB-51); the 10 best pre-move same-direction orders in the 6 h before the
-start by HUB-45 score, with its reasons; related moves in the same event within 2 h; the news block (section 2).
+the top 5 wallets in the move with their trader scores (shrunk 6 h edge, q value, unusual percentile, from the
+trader scores) and wash share and cluster; the 10 best pre-move same-direction orders in the 6 h before the
+start by trade anomaly score, with its reasons; related moves in the same event within 2 h; the news block (section 2).
 *Why ids:* free-text claims cannot be checked mechanically; an id either exists in the pack or it does not, and
 it carries a timestamp that a claim can be compared with.
 
@@ -61,7 +61,7 @@ first news GDELT saw" appears only when the lead exceeds it; inside the margin t
 Driver labels: **news** (a strong-match article seen before the start or within the margin after it), **flow**
 (trading clearly before any relevant news, or none seen in a complete search, and a flow signal), **unclear**
 (everything else, including no coverage and weak matches only). Flow signal: pre-move orders in the top 1% by
-HUB-45's anomaly percentile worth at least $200 and 25% of the USD traded in the move. Rules R1 to R5 are listed
+trade anomaly percentile worth at least $200 and 25% of the USD traded in the move. Rules R1 to R5 are listed
 in `explain/rules.py`. Output: three sentences with ids in brackets, `confidence` always low (nothing is
 calibrated: no labels yet) and a `strength` for how clear-cut the inputs were.
 

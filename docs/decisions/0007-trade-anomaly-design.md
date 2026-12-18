@@ -1,7 +1,7 @@
 # 0007: Trade anomaly model: order grouping, label definition, split and feature choices
 
 ## Context
-HUB-45 scores every trade for how unusual it is and how much it looks like flow that came before
+The trade anomaly model scores every trade for how unusual it is and how much it looks like flow that came before
 a price move. There is no ground truth ("which order was suspicious"), the unit of analysis is not
 given by the data, and a wrong choice of label or split would make the numbers look better than
 they are. The method is in [methods/trade-anomaly.md](../methods/trade-anomaly.md); this file keeps

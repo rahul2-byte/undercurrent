@@ -1,4 +1,4 @@
-# Wash-like trading, linked wallets and real volume (HUB-51)
+# Wash-like trading, linked wallets and real volume
 
 Code: `src/undercurrent/wash/`. Command: `uv run undercurrent detect-wash` (about 26 minutes on all
 147.6M fills of 688,132 markets with 3 workers: 3.6 min for the detectors, about 22 min for the link test and its four null
@@ -81,7 +81,7 @@ The shift null creates more candidates (bursty wallets keep coinciding by chance
 sample (an upper bound, as the multiple-testing cut is milder there), in 60% of cases for 3 markets all coinciding, 92% for 5, 100% for 8
 or 12; with only half of the markets coinciding, 8% / 23% / 75% / 93% for 3 / 5 / 8 / 12 markets (full grid in the JSON; zero false links
 on both nulls at that scale).
-**Human review set**: `docs/labeling/wash_review_sample.csv` has 60 flagged examples (20 round trips across three strengths,
+**Human review set**: `docs/labeling/wash_review_sample.csv` (written by `detect-wash`, git-ignored because it lists real wallets) has 60 flagged examples (20 round trips across three strengths,
 20 rings, 20 linked pairs) and 20 unflagged controls (10 near misses, 10 random pairs), with the market question, wallets,
 evidence, first fills as A->B token transfers, the reason, and an empty `label` column. **Precision on real data is pending
 those labels.**

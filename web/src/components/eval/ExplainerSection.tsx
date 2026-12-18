@@ -2,7 +2,7 @@ import { NA, fdate, str } from "./evalutil";
 import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
-// HUB-47 (the LLM move explainer) adds /api/eval/explainer. Until it answers, this section is a
+// The move explainer provides /api/eval/explainer. Until it answers, this section is a
 // single "pending" line. When it does answer we do not know its exact shape, so we show every
 // scalar it contains as a plain key/value table instead of guessing at fields.
 
@@ -32,7 +32,7 @@ export default function ExplainerSection({ state }: { state: ApiState<Json> }) {
       </div>
       {state.loading && <p className="state">Loading explainer evaluation…</p>}
       {!state.loading && !d && (
-        <p className="eval-text muted">Explainer evaluation: pending (HUB-47).</p>
+        <p className="eval-text muted">Explainer evaluation: pending.</p>
       )}
       {d && (
         <>

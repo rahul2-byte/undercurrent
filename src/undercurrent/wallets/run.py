@@ -6,11 +6,11 @@ mean, cluster-robust t, sign-flip p and BH q, (5) the unusual-trader Isolation F
 reasons, (6) the persistence evaluation. Writes order_markouts.parquet, wallet_scores.parquet,
 eval/traders_eval.json and models/wallet_models.joblib under data/derived/.
 
-Why chunked like HUB-44/45: 32M orders and 147M fills do not fit comfortably in 15 GB next to
-other work, so every stage is a bounded job (market chunks, wallet-address buckets) run by up to
-3 worker processes with a DuckDB memory limit and a spill cap each. Everything is computed, none
-of it sampled. `--limit-markets` runs write to data/derived/dev/ so a trial run can never replace
-the real outputs.
+Why chunked like the move and trade jobs: 32M orders and 147M fills do not fit comfortably in 15 GB
+next to other work, so every stage is a bounded job (market chunks, wallet-address buckets) run by
+up to 3 worker processes with a DuckDB memory limit and a spill cap each. Everything is computed,
+none of it sampled. `--limit-markets` runs write to data/derived/dev/ so a trial run can never
+replace the real outputs.
 """
 
 from __future__ import annotations
@@ -190,7 +190,7 @@ def scores_table(out: dict[str, dict]) -> pa.Table:
 
 def markout_summary(om_path: Path, memory: str = "2GB") -> dict:
     """Descriptive numbers about the markouts: how many are observed, USD-weighted means by
-    window and direction, and the HUB-45 link (do pre-move-labelled orders have higher
+    window and direction, and the trade anomaly link (do pre-move-labelled orders have higher
     markouts?)."""
     con = duckdb.connect()
     con.execute(f"SET memory_limit = '{memory}'")

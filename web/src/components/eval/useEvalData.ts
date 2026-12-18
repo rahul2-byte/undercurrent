@@ -10,7 +10,7 @@ export interface EvalData {
   trade: ApiState<Json>;
   traders: ApiState<Json>;
   wash: ApiState<Json>;
-  /** HUB-47 adds /api/eval/explainer; until then this is a 404 and the page shows "pending". */
+  /** From the move explainer; a 404 until it has been run, and the page shows "pending". */
   explainer: ApiState<Json>;
 }
 

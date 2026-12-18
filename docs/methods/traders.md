@@ -1,4 +1,4 @@
-# Order markouts and trader scores (HUB-46)
+# Order markouts and trader scores
 
 Code: `src/undercurrent/wallets/`. Command: `uv run undercurrent score-wallets` (5.8 minutes, peak 5.4 GB with
 3 workers, on the full data; every order is processed, nothing is sampled). Outputs in `data/derived/`:
@@ -8,8 +8,8 @@ Choices and the evidence for them: [decision 0008](../decisions/0008-trader-scor
 Wording: a wallet has an *edge that is or is not distinguishable from luck*, or is *unusual*; nothing here says
 anything about intent.
 
-## Why markouts (the HUB-45 lesson)
-HUB-45's pre-move classifier turned out to predict "this market is about to move", not "this order is informed":
+## Why markouts (the trade anomaly lesson)
+The trade anomaly model's pre-move classifier turned out to predict "this market is about to move", not "this order is informed":
 a market-state-only ablation matched it and wallet features added nothing. A **markout** measures what the price
 did after an order *in the order's own direction*. A buyer and a seller at the same moment get opposite
 markouts, so the "market is about to move" effect cancels and what is left is direction skill. The turn from
@@ -36,7 +36,7 @@ Orders, markets, USD, age in our data (first fill in any role), USD-weighted mea
 rate (share of orders with a positive markout), hold-to-resolution ROI (a p1 order counts only if its market's last
 trade was before **19 Nov 00:00 UTC, the end of p1**, so no outcome from the gap or from p2 reaches a p1 field;
 the ROI is the only resolution-derived field), concentration (Herfindahl index and top-market share over markets), share of USD in
-orders labelled pre-move by HUB-45, a fresh-wallet-big-first-bet flag (first fill in the period, not in the
+orders labelled pre-move by the trade anomaly model, a fresh-wallet-big-first-bet flag (first fill in the period, not in the
 first 3 days after a window opened, first order in the 99.9th size percentile of p1's fresh wallets), maker share
 of volume (from the raw fills).
 
@@ -112,7 +112,7 @@ the strongest wallets read "top 5%" there; read the q-value instead.
 - **Most unusual in election_2024** (percentile 100%): mostly single-market wallets with $5k to $480k, several
   with 57 to 100% of volume before a same-direction move, or a huge first order from a new wallet; none has a
   testable edge. These are unusual, which has many ordinary explanations (market makers, funds, hedgers).
-- Markouts of pre-move-labelled orders (HUB-45) are +0.77 at 6 h vs -0.08 for the rest: the label does select
+- Markouts of pre-move-labelled orders are +0.77 at 6 h vs -0.08 for the rest: the label does select
   flow that was followed by moves, which is why it could not separate informed from just-in-time.
 
 ## Limitations
@@ -120,8 +120,8 @@ the strongest wallets read "top 5%" there; read the q-value instead.
   excluded from "fresh"); two months of 2024 and two months of 2026 say nothing about other periods. The 2024
   window has almost no significant wallets, so skill is regime-dependent or the tests have less power there.
 - **No funding links**: wallets of one person are separate here (a funded-by graph needs RPC data, out of scope).
-- **Wash wallets are not excluded** (HUB-51 runs in parallel): wash volume cannot create a markout edge by itself, but
-  it inflates volume, order counts and the anomaly score. The profile shows the wash fields when HUB-51's file exists.
+- **Wash wallets are not excluded**: wash volume cannot create a markout edge by itself, but
+  it inflates volume, order counts and the anomaly score. The profile shows the wash fields when the wash file exists.
 - **Taker-only**: maker orders are not scored; maker share is a feature only. Markouts treat the taker as the
   informed side, which a market maker is not.
 - **Survivorship and selection**: tested wallets need 30 orders in 20 markets; persistence needs activity in both
@@ -140,7 +140,7 @@ the strongest wallets read "top 5%" there; read the q-value instead.
 - `api/wallets.py`: `GET /api/wallets` (sort unusual / edge / volume; min_orders, significant_only, q prefix, window,
   limit, offset; window is `recent_2026`, `p1`, `p2` or `election_2024`), `GET /api/wallets/{address}`,
   `GET /api/eval/traders`. All read parquet inside the query and degrade to empty or 404 when a file is missing; the
-  profile adds `wallet_wash.parquet` (HUB-51: wash_usd, wash_share, cluster_id, linked_group_id) when it exists.
+  profile adds `wallet_wash.parquet` (wash_usd, wash_share, cluster_id, linked_group_id) when it exists.
   Real-data timings: feed 40 to 90 ms, profile 180 ms, evaluation 3 ms.
 - Web: `/wallets` (Traders), `/wallets/:address`; `Address.tsx` now links every wallet address to its page (with a
   separate copy button); types and formatters in `web/src/walletApi.ts`, styles in `web/src/wallets.css`.

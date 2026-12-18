@@ -62,7 +62,7 @@ Without the ablation I would have reported a 2.4x lift on a pre-move classifier.
 
 ## Piece 3: trader scores, and the fix
 
-The fix for the HUB-45 problem was to change what is measured. A **markout** is what the price did after an order, in the order's own direction: a buyer and a seller at the same moment get opposite markouts, so the market-wide "something is about to happen" effect cancels. What is left is direction skill. The unit then becomes the wallet: one lucky order proves nothing, but a wallet whose orders keep being followed by favourable moves in many markets is evidence.
+The fix for the trade anomaly model's problem was to change what is measured. A **markout** is what the price did after an order, in the order's own direction: a buyer and a seller at the same moment get opposite markouts, so the market-wide "something is about to happen" effect cancels. What is left is direction skill. The unit then becomes the wallet: one lucky order proves nothing, but a wallet whose orders keep being followed by favourable moves in many markets is evidence.
 
 **Method.** Markouts at 1, 6 and 24 hours per taker order. Per wallet, a USD-weighted mean with a cluster-robust standard error (markets are the clusters), an empirical-Bayes shrunk edge, a sign-flip permutation test across markets, and Benjamini-Hochberg at 10% false discovery. Of 26,218 tested wallets in the first period, 417 pass. In the 2024 window 3 of 24,826 do: the uncorrected count is 396 where chance alone would give 1,241, so that window mostly has noise.
 

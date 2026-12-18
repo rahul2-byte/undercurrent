@@ -3,7 +3,7 @@
 ## Context
 The warehouse (`data/warehouse.duckdb`) holds facts: trades, markets, bars. It is rebuilt from
 scratch by `build-warehouse` into a temporary file and renamed over the old one. From the price-move
-detector (HUB-44) on, there are also model outputs: moves, trade scores, trader scores, LLM
+detector on, there are also model outputs: moves, trade scores, trader scores, LLM
 explanations. If they lived inside the warehouse, every warehouse rebuild would wipe them, and
 a model could not be rerun without touching the facts.
 
@@ -11,7 +11,7 @@ a model could not be rerun without touching the facts.
 Model outputs are **derived data**, written as parquet files under `data/derived/`
 (`config.derived_dir()`):
 
-- `derived/moves.parquet`: one row per detected move (HUB-44).
+- `derived/moves.parquet`: one row per detected move.
 - `derived/eval/moves_eval.json`: the evaluation of the detector (parameters, timestamp, numbers).
 - `derived/eval/baseline_moves.parquet`: the baseline detector's moves, kept for the evaluation.
 

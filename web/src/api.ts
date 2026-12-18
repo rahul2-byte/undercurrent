@@ -95,7 +95,7 @@ export interface TradesResponse {
   next_cursor: string | null;
 }
 
-// --- price moves (HUB-44); mirrors the Move* models in api/schemas.py ---------------------
+// --- price moves; mirrors the Move* models in api/schemas.py ---------------------
 
 export type MoveKind = "information" | "reverted" | "resolution";
 
@@ -167,7 +167,7 @@ export interface MoveDetail {
   pre_move_orders: PreMoveOrder[];
 }
 
-// --- trade anomaly model (HUB-45); mirrors the Unusual* models in api/schemas.py ----------------
+// --- trade anomaly model; mirrors the Unusual* models in api/schemas.py ----------------
 
 export interface UnusualOrder {
   market_id: string;

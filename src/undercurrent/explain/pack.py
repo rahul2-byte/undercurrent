@@ -32,7 +32,7 @@ PATH_POINTS = 240  # downsampled price path length (1-minute data, then bucketed
 TOP_WALLETS = 5
 TOP_ORDERS = 10
 TOP_RELATED = 6
-PRE_WINDOW_S = 6 * 3600  # same horizon as the trade anomaly labels (HUB-45)
+PRE_WINDOW_S = 6 * 3600  # same horizon as the trade anomaly labels
 SCHEMA = 1
 
 
@@ -131,7 +131,7 @@ def _top_wallets(con) -> dict[str, list[dict]]:
 
 
 def _wallet_info(con, wallets_by_win: dict[str, set[str]]) -> dict[tuple[str, str], dict]:
-    """Trader scores (HUB-46) for the period that equals the move's window, plus wash share."""
+    """Trader scores for the period that equals the move's window, plus wash share."""
     con.execute("CREATE OR REPLACE TEMP TABLE w (wallet VARCHAR, win VARCHAR)")
     con.executemany("INSERT INTO w VALUES (?,?)",
                     [(a, win) for win, s in wallets_by_win.items() for a in s])

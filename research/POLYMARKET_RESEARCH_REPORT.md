@@ -25,7 +25,7 @@ Supporting files (all under `research/`):
 - `raw/02_onchain_thirdparty.md`: on-chain contracts, indexers, datasets, RPC providers
 - `raw/03_literature.md`: literature review, 27 sources
 - `raw/04_crossplatform_fees.md`: Kalshi, Manifold and other venues, fees, geography
-- `raw/api_probe/verify/`: verification artefacts (archived OpenAPI spec, fee/rate-limit/geoblock pages, on-chain fill samples, HF manifest)
+- Verification artefacts, kept out of the repo because they are copies of other sites' pages (archived OpenAPI spec, fee/rate-limit/geoblock pages, on-chain fill samples, HF manifest)
 - `calc/capacity.py`: reproducible arithmetic for all capacity and storage numbers in Report 3
 
 ---

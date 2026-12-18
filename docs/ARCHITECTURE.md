@@ -2,11 +2,11 @@
 
 ## The system in one paragraph
 
-Undercurrent turns a public archive of Polymarket trades into five layers that each depend only on the ones before. `scripts/download_data.py` fetches two time windows of the archive as parquet parts; `build-warehouse` loads them into a DuckDB warehouse of facts (trades, markets, 5-minute bars). Four batch jobs read the warehouse and write model outputs, never facts, to `data/derived/`: `detect-moves` (price moves), `score-trades` (order anomaly scores), `score-wallets` (order markouts and trader scores, built on the first two) and `detect-wash` (wash-like volume and linked wallets). Each job also writes an evaluation JSON to `data/derived/eval/` with its numbers against baselines. A thin read-only FastAPI app joins warehouse tables and derived files in SQL and serves JSON, including the evaluation files. A React and TypeScript site shows markets, moves, unusual trades, traders and wash clusters, and an Evaluation page that reads every number from the `/api/eval/*` endpoints at runtime. The move explainer (HUB-47, [methods/explainer.md](methods/explainer.md)) builds an evidence pack per move, adds timestamped GDELT news and a block-exact timeline, and shows a rule-based explanation on the move page; its Claude Haiku layer is built and tested but runs only once API credentials exist, and the news backfill is limited by GDELT's rate limit.
+Undercurrent turns a public archive of Polymarket trades into five layers that each depend only on the ones before. `scripts/download_data.py` fetches two time windows of the archive as parquet parts; `build-warehouse` loads them into a DuckDB warehouse of facts (trades, markets, 5-minute bars). Four batch jobs read the warehouse and write model outputs, never facts, to `data/derived/`: `detect-moves` (price moves), `score-trades` (order anomaly scores), `score-wallets` (order markouts and trader scores, built on the first two) and `detect-wash` (wash-like volume and linked wallets). Each job also writes an evaluation JSON to `data/derived/eval/` with its numbers against baselines. A thin read-only FastAPI app joins warehouse tables and derived files in SQL and serves JSON, including the evaluation files. A React and TypeScript site shows markets, moves, unusual trades, traders and wash clusters, and an Evaluation page that reads every number from the `/api/eval/*` endpoints at runtime. The move explainer ([methods/explainer.md](methods/explainer.md)) builds an evidence pack per move, adds timestamped GDELT news and a block-exact timeline, and shows a rule-based explanation on the move page; its Claude Haiku layer is built and tested but runs only once API credentials exist, and the news backfill is limited by GDELT's rate limit.
 
-## Evaluation page (HUB-49)
+## Evaluation page
 
-`web/src/pages/Evaluation.tsx` (route `/evaluation`) renders one section per model in pipeline order (moves, trade anomaly, trader scores, wash trading, explainer). Components are in `web/src/components/eval/`: `Section.tsx` (section frame, results table, limitations list), one `*Section.tsx` per model, `charts.tsx` (hand-written accessible SVG charts: dot-and-interval, grouped columns, reliability plot), `evalutil.ts` (safe readers: a missing endpoint or field becomes "n/a", never an exception), `headlines.ts` (the headline findings, shared with the Overview "Key findings" panel) and `useEvalData.ts` (the five fetches). Nothing is hard-coded: prose, tables and chart data are built from the JSON at runtime. The explainer section calls `/api/eval/explainer`; until HUB-47 provides it, the page shows "pending". `GET /api/eval` (`api/evaluation.py`) lists which evaluation files exist and when they were generated.
+`web/src/pages/Evaluation.tsx` (route `/evaluation`) renders one section per model in pipeline order (moves, trade anomaly, trader scores, wash trading, explainer). Components are in `web/src/components/eval/`: `Section.tsx` (section frame, results table, limitations list), one `*Section.tsx` per model, `charts.tsx` (hand-written accessible SVG charts: dot-and-interval, grouped columns, reliability plot), `evalutil.ts` (safe readers: a missing endpoint or field becomes "n/a", never an exception), `headlines.ts` (the headline findings, shared with the Overview "Key findings" panel) and `useEvalData.ts` (the five fetches). Nothing is hard-coded: prose, tables and chart data are built from the JSON at runtime. The explainer section calls `/api/eval/explainer`; if that file is missing, the page shows "pending". `GET /api/eval` (`api/evaluation.py`) lists which evaluation files exist and when they were generated.
 
 ## Data flow
 
@@ -110,20 +110,20 @@ derived output, trade scores the second (`trade_scores.parquet`, one row per tak
 `(market_id, block_number, log_index)` of the order's first fill); a move is identified by `move_id` (hash of market, window, start block, start log
 index and direction), and its start is an exact trade (timestamp, block number, log index).
 
-## Where the next tickets plug in
+## How the pieces connect
 
-- Price-move detector (HUB-44): done as described above; later pieces join to `moves.parquet` by
+- Price-move detector: done as described above; later pieces join to `moves.parquet` by
   `move_id` or by (market, trade key).
-- Trade anomaly model (HUB-45): done as described above. Amber marks unusual orders on the chart and
+- Trade anomaly model: done as described above. Amber marks unusual orders on the chart and
   in tables; red stays reserved for errors. The reasons list per order (`reasons` column) is what the
   LLM explainer should quote.
-- Trader scores (HUB-46): done as described above (`order_markouts.parquet`, `wallet_scores.parquet`).
-- Wash trading and linked wallets (HUB-51): done as described above. `detect-wash` writes `market_wash.parquet`,
+- Trader scores: done as described above (`order_markouts.parquet`, `wallet_scores.parquet`).
+- Wash trading and linked wallets: done as described above. `detect-wash` writes `market_wash.parquet`,
   `wash_pairs.parquet`, `wash_clusters.parquet`, `wash_edges.parquet`, `wallet_links.parquet`,
   `wallet_wash.parquet` (wallet, wash_usd, wash_share, cluster_id, linked_group_id; the wallet profile endpoint
   joins it) and `eval/wash_eval.json`. The Wash pages and the market page's "reported vs wash-adjusted volume"
   read them. Funding links (Polygon RPC) are the next step.
-- LLM move explainer (HUB-47): takes a detected move (`/api/moves/{id}` already returns its top wallets,
+- LLM move explainer: takes a detected move (`/api/moves/{id}` already returns its top wallets,
   first trades and 1-minute prices) plus the trades around it and returns text, served by a new API
   route and shown on the move page.
-- Wallet pages were built in HUB-46. The evaluation page and write-up (HUB-49, this change): a new React route over the `/api/eval/*` endpoints, plus the README, `docs/WRITEUP.md` and `docs/DEMO.md`.
+- Wallet pages came with the trader scores. The evaluation page and write-up: a React route over the `/api/eval/*` endpoints, plus the README, `docs/WRITEUP.md` and `docs/DEMO.md`.

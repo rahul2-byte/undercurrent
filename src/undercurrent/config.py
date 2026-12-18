@@ -12,7 +12,8 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-DEFAULT_DATA_DIR = "data"
+# <repo>/data, wherever the repo is cloned
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 # [start, end) in UTC. Same two slices that scripts/download_data.py fetches
 # (see docs/decisions/0001-data-slice.md).
@@ -78,7 +79,7 @@ def models_dir() -> Path:
 
 
 def wash_path(name: str) -> Path:
-    """Wash-trading outputs (HUB-51): wash_pairs, wash_clusters, wash_edges, wallet_links,
+    """Wash-trading outputs: wash_pairs, wash_clusters, wash_edges, wallet_links,
     market_wash and wallet_wash parquet files in the derived folder."""
     return derived_dir() / f"{name}.parquet"
 
@@ -100,11 +101,11 @@ def traders_eval_path() -> Path:
 
 
 def wallet_wash_path() -> Path:
-    """Written by the wash-trading piece (HUB-51); may not exist."""
+    """Written by the wash-trading piece; may not exist."""
     return derived_dir() / "wallet_wash.parquet"
 
 
-# --- Move explainer (HUB-47) -------------------------------------------------------------
+# --- Move explainer -------------------------------------------------------------
 # Universe: every `information` move plus the largest `reverted` moves, up to this many.
 EXPLAIN_MAX_REVERTED = 1500
 

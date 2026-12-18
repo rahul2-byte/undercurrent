@@ -15,7 +15,8 @@ filter rows inside them. That turns a 51 GB download into about 5 GB.
 Resumable: each row group is written to its own part file (temp file, then rename),
 and parts that already exist are skipped. Run it again after a failure.
 
-Usage: uv run scripts/download_data.py [--data-dir data] [--dry-run]
+Usage: uv run scripts/download_data.py [--data-dir DIR] [--dry-run]
+DIR defaults to $UNDERCURRENT_DATA, or data/ in this repo.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem
 
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 REPO = "datasets/SII-WANGZJ/Polymarket_data"
 REVISION = "v2026-12-14"  # pinned release tag, so the slice is reproducible
 FOLDER = "2026-12-14"
@@ -121,7 +123,7 @@ def fetch_trades(fs: HfFileSystem, out_dir: Path, dry_run: bool) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data-dir", default="data")
+    ap.add_argument("--data-dir", default=os.environ.get("UNDERCURRENT_DATA", DEFAULT_DATA_DIR))
     ap.add_argument("--dry-run", action="store_true", help="only report what would be fetched")
     args = ap.parse_args()
     out_dir = Path(args.data_dir) / "raw"

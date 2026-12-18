@@ -1,4 +1,4 @@
-# Price-move detector (HUB-44)
+# Price-move detector
 
 Code: `src/undercurrent/moves/` (`core.py` the method, `run.py` the batch job, `evaluate.py` the
 evaluation). Output: `data/derived/moves.parquet` and `data/derived/eval/moves_eval.json`
@@ -149,6 +149,6 @@ the moves themselves, so it is not a perfect match in volatility.
 - Two windows of data, one election and one calm period: no out-of-time test.
 
 ## Next
-Trade-level features per move (size clusters, wallet concentration: HUB-45/46), a regression of z on
+Trade-level features per move (size clusters, wallet concentration), a regression of z on
 news arrival once the explainer exists, a proper time-split evaluation when more windows arrive, and
 replacing the carry-forward limit with an order-book-aware reference price if book data become available.

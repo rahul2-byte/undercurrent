@@ -4,10 +4,10 @@ What: for every taker order, how far the YES price moved *in the order's own dir
 minutes and hours afterwards ("markout"), and what the position would have returned if it had
 been held to resolution.
 
-Why markouts: HUB-45 showed that "is this order followed by a price move" is mostly a property
-of the market (hot markets move), not of the trader. A buyer and a seller at the same moment get
-opposite markouts, so the market-wide effect cancels and only direction skill is left. This is the
-standard way market-microstructure papers measure informed trading.
+Why markouts: the trade anomaly model showed that "is this order followed by a price move" is
+mostly a property of the market (hot markets move), not of the trader. A buyer and a seller at the
+same moment get opposite markouts, so the market-wide effect cancels and only direction skill is
+left. This is the standard way market-microstructure papers measure informed trading.
 
 Definitions (written down because they are easy to get subtly wrong):
   * L(p) = logit(clip(p, 0.01, 0.99)). Logit makes a move from 5% to 10% count more than one from
@@ -23,8 +23,9 @@ Definitions (written down because they are easy to get subtly wrong):
     -1 order is long NO at 1-p and pays p/(1-p) if NO wins, -1 otherwise. p is clipped to
     [0.01, 0.99] so a $1 stake never returns more than 99x.
 
-Block timestamps are not strictly monotone in chain order (HUB-45, decision 2), so "last trade at or
-before t+h" uses the running maximum of timestamps, which is sorted and depends on the past only.
+Block timestamps are not strictly monotone in chain order (decision 0007, point 2), so "last trade
+at or before t+h" uses the running maximum of timestamps, which is sorted and depends on the past
+only.
 """
 
 from __future__ import annotations

@@ -12,14 +12,13 @@ Read [docs/WRITEUP.md](docs/WRITEUP.md) for the story (about ten minutes), or op
 
 ```
 detect moves  ->  score orders  ->  score traders  ->  detect wash  ->  explain moves
-  (HUB-44)         (HUB-45)          (HUB-46)           (HUB-51)         (HUB-47)
 ```
 
 1. **Price moves.** Finds jumps in a market's YES price on a logit scale with a robust, market-specific volatility, and dates each to an exact trade.
 2. **Trade anomaly.** Scores every taker order for how unusual it is (Isolation Forest) and how much it resembles flow that precedes a move (boosted trees on a weak label).
 3. **Trader scores.** Order markouts and a luck-adjusted edge per wallet (cluster-robust t, shrinkage, permutation test, FDR), tested for whether skill persists into a later period.
 4. **Wash-like volume.** Pair round trips, rings and co-trading wallet links, with injected patterns, decoys and null models to measure recall and false positives.
-5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation shown on the move page. A Claude Haiku layer (structured output, citations by evidence id, grounding checker) is built and tested; it runs once API credentials exist. News coverage is limited so far because GDELT rate-limited the backfill. See [docs/methods/explainer.md](docs/methods/explainer.md).
+5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation shown on the move page. A Claude Haiku layer (structured output, citations by evidence id, grounding checker) is built and tested; it runs once API credentials exist. **Current state: every move's explanation says "unclear".** GDELT rate-limited the news backfill, so only 6 moves have a news lookup, and without news the rules do not claim a cause. See [docs/methods/explainer.md](docs/methods/explainer.md).
 
 The website has a page for each of these, and an [Evaluation page](docs/img/evaluation.png) that reads every number live from the evaluation files.
 
@@ -78,7 +77,7 @@ uv run undercurrent score-trades           # about 13 minutes, about 5.5 GB peak
 uv run undercurrent score-wallets          # about 6 minutes, needs score-trades
 uv run undercurrent detect-wash            # about 26 minutes, up to 3 workers
 uv run undercurrent serve                  # API on http://localhost:8000 (docs at /docs)
-cd web && npm install && npm run dev      # site on http://localhost:5173
+cd web && npm ci && npm run dev      # site on http://localhost:5173
 ```
 
 Run times are from the author's laptop on the full data; the commands print progress and write nothing half-finished (temp file, then rename).
@@ -92,7 +91,8 @@ Left in on purpose; details in [docs/methods](docs/methods/) and the Evaluation 
 - **The move detector is not better at finding jumps** than a 10-point rule (61.2% vs 59.2% recall); it is better on small jumps and exact start dating, and has far fewer false alarms.
 - **The trader edge score is not a better ranking than the hit rate.** It is the better estimate, not the better ranker.
 - **Hold-to-resolution ROI and volume do not predict skill.** The strongest "edge" wallets trade tiny dollar amounts.
-- **The wash detector flags 8.7% of market-maker look-alikes**, and its real-data precision is unmeasured (the human review set is exported but unlabelled).
+- **The move explainer does not explain anything yet.** Every driver label is "unclear" because news coverage is almost empty, and the LLM layer has not been run on real data.
+- **The wash detector flags 8.7% of market-maker look-alikes**, and its real-data precision is unmeasured (`detect-wash` exports a human review set, which is unlabelled and kept out of the repo because it lists real wallets).
 
 ## Limitations
 
@@ -116,4 +116,10 @@ uv run ruff check . && uv run pytest -q && (cd web && npm run build)
 
 Built with AI coding agents. The design, evaluation and review decisions are documented in [docs/decisions](docs/decisions/) (one short file per choice), and each model has a methods note in [docs/methods](docs/methods/). A cross-model review reads every change before it is merged.
 
+`Refs: HUB-n` lines in commit messages point to the author's private task tracker.
+
 More: [docs/WRITEUP.md](docs/WRITEUP.md) (article), [docs/DEMO.md](docs/DEMO.md) (3-minute walkthrough), [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Licence
+
+Code: [MIT](LICENSE). The trade data is not included; it comes from the Hugging Face dataset above under its own MIT licence. This project is not affiliated with Polymarket.

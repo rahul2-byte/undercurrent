@@ -1,4 +1,4 @@
-"""Endpoints for the trade anomaly model (HUB-45): the unusual-trades feed, per-market lists and the
+"""Endpoints for the trade anomaly model: the unusual-trades feed, per-market lists and the
 orders that came before a move.
 
 Scores are derived data (docs/decisions/0005-derived-outputs.md): data/derived/trade_scores.parquet,

@@ -4,7 +4,7 @@ The fixture: 30 recent-window markets whose YES price follows a random walk with
 Noise wallets trade at random; four "skilled" wallets always trade in the direction the price
 moves over the next 6 h (built in on purpose), one "unskilled" wallet always trades against it.
 `trade_scores.parquet` is written by hand (every fill is its own order), so the test needs neither
-the move detector nor the HUB-45 models. Never touches the real data dir.
+the move detector nor the trade anomaly models. Never touches the real data dir.
 """
 
 from __future__ import annotations

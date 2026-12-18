@@ -4,7 +4,7 @@ Research date: 2026-12-17 (local date). Polymarket domains were not contacted (D
 
 Tags: [DOC] official doc or source code fetched; [OBS] observed in a live response on 2026-12-16/17 UTC; [3P] third-party claim, not checked against primary source; [INF] my inference. "not found" = I could not find it, not a claim it does not exist.
 
-Local copies of fetched sources: `research/raw/api_probe/dl/`.
+Local copies of fetched sources are not in the repo; the URLs below are the references.
 
 ---
 

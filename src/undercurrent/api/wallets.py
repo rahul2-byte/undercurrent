@@ -1,9 +1,9 @@
-"""Endpoints for traders (HUB-46): the wallet feed, a wallet profile and the evaluation file.
+"""Endpoints for traders: the wallet feed, a wallet profile and the evaluation file.
 
 Data: derived/wallet_scores.parquet (one row per wallet and period) and
 derived/order_markouts.parquet (one row per taker order, sorted by wallet so a profile reads only
-a few row groups), plus trade_scores.parquet for the HUB-45 reasons and, when it exists,
-wallet_wash.parquet (HUB-51).
+a few row groups), plus trade_scores.parquet for the trade anomaly reasons and, when it exists,
+wallet_wash.parquet.
 Like the other derived endpoints every file is read with `read_parquet` inside the query and is
 optional: before `score-wallets` has run the feed is empty and a profile is a 404. User input is
 only ever a bound parameter; sort order and columns come from fixed whitelists.

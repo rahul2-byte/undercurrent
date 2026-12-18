@@ -1,4 +1,4 @@
-"""Endpoints for the price-move detector (HUB-44): the feed, per-market lists and one move.
+"""Endpoints for the price-move detector: the feed, per-market lists and one move.
 
 Moves are derived data (docs/decisions/0005-derived-outputs.md): they live in
 data/derived/moves.parquet, not in the warehouse. The warehouse connection is read-only, so the

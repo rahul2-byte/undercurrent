@@ -1,7 +1,7 @@
 # 0010: Move explainer: news source, rules before LLM, citation by evidence id
 
 ## Context
-HUB-47 explains each detected price move: what happened, when, and whether trading came before the
+The move explainer explains each detected price move: what happened, when, and whether trading came before the
 news. The method is in [methods/explainer.md](../methods/explainer.md); this file keeps the decisions
 and the reasons. Wording everywhere: "unusual", "consistent with"; nothing here says who traded or why.
 

@@ -1,5 +1,5 @@
 """Trader endpoints against fixture derived data (parquet written in code): the feed, the profile,
-the optional HUB-51 wash file present and absent, and everything missing."""
+the optional wash file present and absent, and everything missing."""
 
 from __future__ import annotations
 

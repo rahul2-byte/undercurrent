@@ -20,7 +20,7 @@ Move: "US x Iran Effective Ceasefire by November 22?", 2 December 2026. Price fe
 Say: "The detector dates the start to an exact trade (block 98,358,445, log index 307), found by a price-band test. Now the honest part: the 'Before the move' table lists 8 orders in the same direction in the six hours before, and the best pre-move score is 3.7% against a 1.6% base rate, with reasons 'no single standout'. The model sees nothing special before this move. That is consistent with the evaluation: the classifier detects busy markets, not informed orders."
 
 ### 1:15 Traders (`/wallets`) and one wallet, 40 seconds
-Wallet: `0x997c…51f3` (open from the list sorted by edge, first-period filter, at least 100 orders).
+Wallet: `0x997c…51f3` (type `0x997c` in the address box on the Traders page; addresses are shortened in these docs on purpose).
 Say: "In the first period this address has 889 orders in 299 markets and an edge of +1.24 log-odds that is distinguishable from luck at 10% false discovery (q = 0.005). Skill is scored by markouts, what the price did after each order. In the second period the same address's edge is +0.17 with q = 0.99: not distinguishable from luck. Its maker share is 73%, so it is probably a market maker. The page says exactly this: 'most such wallets do not keep it'. Across all 23,532 wallets active in both periods, the top decile by first-period edge still beats the rest by +0.26 log-odds, and 76% of the significant ones stay positive, so skill persists on average even though this one address did not."
 
 ### 1:55 Wash cluster (`/wash/clusters/c-86dd69151b`), 25 seconds
