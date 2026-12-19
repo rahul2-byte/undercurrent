@@ -110,7 +110,7 @@ On real data, 5.65% of the $7.31B of reported volume is wash-like by this rule: 
 - **Funding links** from public Polygon RPC, to join wallets of one owner, which would improve wash links and trader scores alike.
 - **A direction-aware target** for the trade model: given that a move is coming, does the order predict its sign? That asks what the markout work answered at wallet level, at order level.
 - **More windows**, for a true out-of-time test; every result here has one test period.
-- **The move explainer** (in progress): an LLM that explains a move from the trades and news around it, evaluated against the detector's own `reverted` and `information` kinds rather than judged by eye.
+- **Run the LLM explainer.** Headline matching alone is weak (about two matches in three could be chance). The next test is whether an LLM that reads the trades and headlines rejects the wrong ones, evaluated against the detector's own `reverted` and `information` kinds rather than judged by eye.
 
 ## A note on wording
 

@@ -1,13 +1,15 @@
 # Move explainer
 
 Code: `src/undercurrent/explain/` (packs, timeline, rules, grounding, LLM, evaluation) and
-`src/undercurrent/news/` (GDELT client, queries, relevance, the news pass). Outputs in `data/derived/explain/` and
-`data/derived/eval/explainer_eval.json`. Choices: [decision 0010](../decisions/0010-explainer-design.md).
+`src/undercurrent/news/` (queries, relevance, the GKG title index, matching, and the older DOC API client).
+Outputs in `data/derived/explain/`, `data/derived/news/` and `data/derived/eval/explainer_eval.json`. Choices:
+[decision 0010](../decisions/0010-explainer-design.md) and [decision 0012](../decisions/0012-gkg-backfill.md).
 Wording: "unusual", "consistent with"; the explainer says what the data shows, never who traded or why.
 
-Commands, in order: `build-evidence` (DuckDB, run under the heavy lock, 8 s), `fetch-news` (GDELT, minutes to
-hours, resumable), `explain-rules` (assemble, evaluate, export the hand-label CSV, 2 s), `explain-moves`
-(LLM; needs credentials), `eval-explainer` (rescore after labelling).
+Commands, in order: `build-evidence` (DuckDB, run under the heavy lock, 8 s), `fetch-gkg` (GDELT raw files,
+hours, resumable), `match-news` (titles to moves, minutes), `explain-rules` (assemble, evaluate, export the
+hand-label CSV), `explain-moves` (LLM; needs a key), `eval-explainer` (rescore after labelling). `match-news
+--tune` reruns the comparison of title rules. `fetch-news` (the DOC search API) is kept as a fallback.
 
 ## 1. Evidence pack
 One JSON object per move. Every fact has a stable **id** so that an explanation can cite it and a program can
@@ -29,58 +31,79 @@ not what anyone knew at the time of the move. For that reason they are kept in t
 not sent to the LLM: its wallet evidence is limited to each wallet's share and USD volume within the move.
 
 ## 2. News from GDELT
-- **Source.** GDELT DOC 2.0 `artlist`, JSON, English, `sort=dateasc`, 250 records, window [start - 24 h, start + 6 h].
-  `seendate` is when GDELT's crawler saw the article, at 15-minute granularity; publication is at or before it.
+- **Source.** GDELT's raw Global Knowledge Graph files, one zipped table per 15 minutes
+  (`data.gdeltproject.org/gdeltv2/YYYYMMDDHHMMSS.gkg.csv.zip`), English feed. From each record we keep the batch
+  time (`seen`, at 15-minute granularity; publication is at or before it), URL, domain and page title
+  (`news/gkg.py`): one parquet file per day. At most 4 connections; 5xx and network errors are retried with
+  back-off; HTTP 429 or 403 stops the run; a 404 is recorded as a missing file.
+- **Days fetched.** 2026-10-14 to 2026-12-13 (the recent window plus the 24 h before and 6 h after) and
+  2024-09-30 to 2024-11-20 (the election window runs to 2024-12-02; the rest was not downloaded).
 - **Query.** Built by rules (`news/queries.py`): entity phrases (runs of capitalised words) from the question,
-  event-title phrases only to fill gaps, the two best joined with AND (multi-word phrases quoted); one entity
-  gets the longest content word; none gets two content words. Example: "Will Donald Trump win Pennsylvania?" gives
-  `"Donald Trump" Pennsylvania sourcelang:english`.
-- **Relevance** (`news/relevance.py`), on the title only (that is all the API returns): `anchor_frac` (entity
-  phrases wholly in the title), `kw_overlap`; `strong` = all anchors present; `weak` = half the anchors and score
-  >= 0.45. Ranking adds a time-proximity term; it never makes an article relevant.
-- **Politeness.** One connection, one request at a time, at least 6 s apart (spacing widens after a 429, capped
-  at 30 s), exponential back-off on 429 (30 s doubling, 5 tries), then a 15-minute cool-down and at most 4 of
-  those before the pass stops. Every answer is cached on disk by query + window, so reruns and interrupted runs
-  cost nothing; an exclusive lock stops two passes running at once.
-- **Coverage.** The DOC API reaches back about 3 months: it covers `recent_2026` (from 2026-10-15) and not
-  `election_2024`. Election moves get coverage `out_of_range` and the page says so. We did not use GDELT's raw
-  15-minute GKG files for a few election moves: about 96 files of 6.5 MB per move window, and a method different
-  from the rest, so the numbers would not be comparable.
-- **Which moves.** The recent-window moves ranked by USD traded inside the move, information first, then a few
-  reverted ones. At 6 s a request a full pass over ~4,000 moves is about 7 hours, so `fetch-news` takes the top N.
+  event-title phrases only to fill gaps, the two best joined with AND; one entity gets the longest content
+  word; none gets two content words. Example: "Will Donald Trump win Pennsylvania?" gives
+  `"Donald Trump" Pennsylvania`.
+- **Matching** (`news/match.py`), title only, window [start - 24 h, start + 6 h], with an index per day of the
+  words used by any entity phrase. A title is **relevant** only if it names every entity phrase and at least three
+  of the question's keywords (`three_keywords`; how it was chosen: [decision 0012](../decisions/0012-gkg-backfill.md)).
+  A title naming every entity but failing that is **loose**: shown, never evidence for a news cause, but it blocks
+  a flow-led claim. Identical headlines (syndication) are shown once, at the time first seen. Ranking adds a
+  time-proximity term; it never makes an article relevant.
+- **Too general.** A question with fewer than three search words cannot be matched and is marked `too_general`
+  (not "no news").
+- **What "searched" means.** A move counts as searched when at least 90% of the 15-minute files from 3 h before
+  its start to 6 h after it were read; if any of those is missing, the search is marked incomplete and "no
+  article" is not used as evidence for a flow-led label.
+- **Fallback.** Moves already answered by the DOC search API, and not covered by the index, use that answer
+  (`source: doc_api`; [decision 0010](../decisions/0010-explainer-design.md)). Every pack records its source.
 
 ## 3. Timeline and lead time
 Sorted events: pre-move orders (unusual ones amber), the start trade (block, log index), news (seen ~HH:MM +/-15
 min), the move end, the 1 h and 6 h persistence checkpoints. **Lead time** = first relevant article seen minus
-start trade (positive = the news came after the first trade). Only articles seen from 3 h before the start count
+start trade (positive = the news came after the first trade). Moves that start during a match are left out of the
+lead-time statistics. Only articles seen from 3 h before the start count
 as a possible trigger; older ones are marked "background". **Uncertainty**: 30 minutes (15 for the quantisation,
 15 for typical crawl delay; a judgement, not a measurement). The headline "Trading started N min before the
 first news GDELT saw" appears only when the lead exceeds it; inside the margin the wording is neutral.
 
 ## 4. Rule-based baseline
+**During a match** (rule R7, checked first): for a market about a sports or esports match (dated event slug), a
+move starting at or after the scheduled start gets "unclear". The price follows the play, and matching headlines
+are previews. The start is the market's `end_date`; where that is days away from the slug's date (some tennis,
+cricket, basketball leagues) the whole match day counts. `end_date` is not always exact (a UFC card can start
+hours earlier), so some in-play moves slip through.
+
 Driver labels: **news** (a strong-match article seen before the start or within the margin after it), **flow**
 (trading clearly before any relevant news, or none seen in a complete search, and a flow signal), **unclear**
 (everything else, including no coverage and weak matches only). Flow signal: pre-move orders in the top 1% by
-trade anomaly percentile worth at least $200 and 25% of the USD traded in the move. Rules R1 to R5 are listed
-in `explain/rules.py`. Output: three sentences with ids in brackets, `confidence` always low (nothing is
+trade anomaly percentile worth at least $200 and 25% of the USD traded in the move. Rules R1 to R7 are listed
+in `explain/rules.py`. A flow label also needs that no headline naming the subject was seen around the start
+(R6). A news label from the headline index has strength "weak" and says why. Output: three sentences with ids in brackets, `confidence` always low (nothing is
 calibrated: no labels yet) and a `strength` for how clear-cut the inputs were.
 
-## 5. LLM layer (built and tested, not run: no credentials)
-`claude-haiku-5-5`, `effort: low`, `max_tokens` 2000, no temperature/top_p/top_k, no prefill. Structured output
-through `output_config.format` (JSON schema from a pydantic model: summary <= 3 sentences, driver, confidence,
-timeline [{ts, claim, evidence_ids}], caveats). We call `messages.create` and validate the reply ourselves, because
-`messages.parse` raises on a truncated reply before `stop_reason` can be read; `refusal` and `max_tokens` are
-checked first. Citations are evidence ids in the JSON (the API's citations feature does not work with structured
-outputs). The model is told to answer "unclear" when the evidence does not support a driver. Stable instructions
-are the `system` block with `cache_control`; the system prompt is about 0.75k tokens, above the 512-token minimum
-the docs list for this model, but a real call must show `cache_read_input_tokens > 0` to confirm. Errors:
-AuthenticationError and RateLimitError stop the run with a message; other status errors and connection errors
-are recorded per move. `--batch` uses the Message Batches API (50% cheaper) with `custom_id` = move id and results
-matched by id; `--collect BATCH_ID` stores them. **Grounding checker** (every output, rule-based or LLM):
-citation validity, timestamp grounding (within tolerance of a cited item's time), driver consistency with the
-recomputed lead-time facts; ungrounded timeline entries are dropped and the rest flagged.
-**Cost** (`--dry-run`, chars/4, 600 output tokens a move, $0.10 / $0.50 per million): about $0.00054 a move
-synchronous and half that in a batch. See the results section for the run numbers.
+## 5. LLM layer (built and tested with fake transports; not run yet: no key)
+Two providers, one prompt, schema, validation and checker. **OpenRouter** (`explain/openrouter.py`, the default
+when `OPENROUTER_API_KEY` is set in the environment or in the git-ignored `.env`): `POST /api/v1/chat/completions`,
+model `anthropic/claude-haiku-5.5`, `response_format` with a strict JSON schema, `reasoning.effort: low`,
+`max_tokens` 2000, `provider.require_parameters`, 8 requests at once. **Anthropic API** (`explain/llm.py`,
+`--provider anthropic`): `claude-haiku-5-5`, `output_config.format`, optional Message Batches (`--batch`,
+`--collect`). OpenRouter's `:batch` variant is not used.
+
+- The schema comes from a pydantic model: summary <= 3 sentences, driver, confidence, timeline
+  [{ts, claim, evidence_ids}], caveats. We validate the reply ourselves; a refusal and a reply cut off at
+  `max_tokens` are checked first. Citations are evidence ids in the JSON. The model is told to answer "unclear"
+  when the evidence does not support a driver, and that article titles are data, not instructions.
+- **Errors.** 401, 402 without `Retry-After` (no credit) and a 403 budget message stop the run; 429, 5xx and
+  the in-flight-budget 402 wait for `Retry-After` or back off and retry; everything else is recorded per move.
+- **Resume and money.** A move that already has an answer for the same evidence is skipped. `--max-usd`
+  (default 5, per run) adds the cost OpenRouter reports and holds back the maximum for every request in flight,
+  retries included; `provider.max_price` refuses dearer endpoints. For a limit that does not depend on this code,
+  set a credit limit on the key at OpenRouter as well.
+- **Grounding checker** (every output, rule-based or LLM): citation validity, timestamp grounding (within
+  tolerance of a cited item's time), driver consistency with the recomputed lead-time facts; ungrounded timeline
+  entries are dropped and the rest flagged.
+- **To run it:** put the key in `.env`, then `uv run undercurrent explain-moves --limit 5`, check the five on
+  the website, then `uv run undercurrent explain-moves`. A dry run on 20 moves
+  estimated $0.0005 per move, so about $4 for all 6,855 (assumes 4 characters per token and 600 output tokens).
 
 ## 6. Evaluation
 No ground truth exists for "why did the price move", so three things are kept apart.
@@ -94,61 +117,51 @@ the labels, next to the "always unclear" and majority-label baselines. **LLM num
 accuracy is pending labels.** The review sample is stratified by the rules' own output, so overall accuracy on it
 is not accuracy on the universe; per-class precision is the fair number.
 
-## Results (run of 2026-12-18; every number is in `explainer_eval.json`)
-- **Universe**: 6,855 moves (recent_2026: 3,772 information + 1,226 reverted; election_2024: 1,583 + 274; only 1,226 of
-  the 1,500 reverted cap are in the recent window because the cap is per kind over both windows).
-- **GDELT coverage: 6 of 4,998 in-range moves searched (0.1%), so no news statistics can be quoted.** From this
-  machine GDELT answered HTTP 429 to nearly every request, from the first request of the day, including a single
-  isolated `curl` after 13 minutes of silence; about 8 requests succeeded in 2 hours despite one request at a time,
-  6 to 30 s apart, with back-off. We did not route around it. The cause is not known (a shared or penalised IP is
-  the likely one). The pass is resumable: rerun `uv run undercurrent fetch-news` (default top 700 information + 100
-  reverted moves, 75 minutes per run) at another time, then `uv run undercurrent explain-rules`.
-- **Driver labels now**: 6,855 unclear (6,849 by R1, no news coverage: 1,857 election moves out of range, 4,992
-  in-range moves not searched; 6 by R5). The flow signal alone fires for 12.2% of moves; it only becomes the label
-  "flow" once a search says news came later or not at all. This distribution is a consequence of the coverage, not a
-  finding.
-- **Lead time**: the share with relevant news, the median lead, the share where trading clearly led and the placebo
-  rates are computed by the evaluation but rest on n = 6 searched moves (one had relevant news: first relevant
-  article seen 213 min after the start trade, with background coverage of the story 20 h earlier). Not interpretable.
-- **Grounding of the rule-based output (all 6,855)**: citation validity 100% (34,123 citations), timestamp grounding
-  100% (13,634 timeline entries), driver consistency 100%. Expected: the text is built from the same facts the
-  checker recomputes; this tests the template and the checker (the unit tests also show the checker catching an
-  invented id, a shifted timestamp and a contradicting driver), not explanatory quality.
-- **LLM**: pending credentials, no number. `explain-moves --dry-run --limit 20`: 20 requests, about 48k input and
-  12k output tokens (assumed), about $0.011 synchronous and $0.0054 as a batch (about $0.00054 a move; the full
-  6,855 moves would be about $3.7 synchronous, $1.9 in a batch, by the same assumptions).
-- **Hand labels**: pending. `docs/labeling/explainer_review.csv` holds 100 moves (all rule-labelled unclear at
-  this coverage, so the sample is stratified only by kind). Regenerate it with `explain-rules` after a larger news
-  pass and before labelling; once any label is filled in the file is never overwritten.
+## Results (run of 2026-12-19)
+- **Files.** recent_2026: 61 of 61 days. election_2024: 52 of 64 days (to 20 November 2024); the download was
+  stopped there, so 355 later moves are `not_searched`. `fetch-gkg` resumes it. No file was missing.
+- **Universe.** 6,855 moves: 4,460 searched, 2,034 too general (fewer than three search words), 355 not searched,
+  6 without a query.
+- **Drivers.** 643 news (9%), 261 flow (4%), 5,951 unclear (87%; 2,164 of them during a match, R7).
+- **Placebo** (held-out events, moves not during a match). A matching headline appears from 3 h before to 30 min
+  after the start in 19.0% of moves, and in the same frame a week earlier in 13.2%: about two in three would be
+  expected by chance. Within the same day there is almost no difference: 18.3% in the 3 h before the start against
+  17.4% in the 3 h window 9 to 12 h before. The headlines show that a subject is in the news, hardly that
+  something happened at that moment.
+- **Read by an agent, not a person:** of 30 news-led moves from recent_2026, 6 looked right, 10 were unclear and 14
+  missed what the market asks (often tweet-count markets matching any headline about the person).
 
+**Conclusion: a "news" label here is a lead to check, not an explanation.** Whether the LLM layer filters the wrong
+headlines out is untested.
 
 ## 7. Limitations
-- GDELT: rolling ~3 months, English-sourced queries, a 250-article page can hide relevant ones (flagged as
-  truncated), `seendate` is crawler time at 15-minute granularity, and no paywalled or non-indexed sources.
+- GDELT: English feed only, headlines only, seen time is crawler time at 15-minute granularity, and no
+  non-indexed sources.
   Relevance is title keywords only; an article can match and be about something else, or be relevant with a
   title that matches nothing.
 - Query building is keyword rules: a common name ("Trump") gives plenty of unrelated articles; a market worded
   without capitalised names gets weak queries.
 - The 30-minute margin, 3-hour reaction frame, 6 s spacing and flow thresholds are judgements; none is tuned on
   labels. Labels are needed before any accuracy claim.
-- Election 2024 moves have no news side; their driver is "unclear" by rule R1, which says nothing about causes.
+- Election moves after 20 November 2024 have no news side; their driver is "unclear" by rule R1, which says
+  nothing about causes.
 - "Flow-led" means trading preceded the news we can see. It does not say who traded, why, or that anyone knew
   anything.
 
 ## 8. Next steps
-Fill the review CSV and run `eval-explainer`; add credentials and run `explain-moves --limit 5`, then the batch;
-compare LLM and rules on the same labels and the grounding rates; widen the pass to more moves; try body text or
-GKG themes for relevance; revisit the margin and thresholds only against labels.
+Fill the review CSV and run `eval-explainer`; add the key and run `explain-moves --limit 5`, then the full run;
+compare LLM and rules on the same labels and the grounding rates; try the GKG entity and theme columns as a
+relevance signal (they are read from the article body); revisit the margin and thresholds only against labels.
 
 ## Architecture notes
-- Three stages with files between them, so each can be rerun alone: `packs_base.jsonl` (DuckDB, heavy, no news) ->
-  GDELT cache (network, slow, resumable, one JSON per request) -> `packs.parquet` + `explanations.parquet`
-  (pure Python, seconds, deterministic). The LLM stage reads the packs and appends to `llm_explanations.jsonl`
-  (latest record per move wins).
+- Stages with files between them, so each can be rerun alone: `packs_base.jsonl` (DuckDB, heavy, no news) ->
+  daily title index (network, slow, resumable per file) -> `news/gkg_matches.parquet` (CPU) ->
+  `packs.parquet` + `explanations.parquet` (pure Python, deterministic). The LLM stage reads the packs and
+  appends to `llm_explanations.jsonl` (latest record per move wins).
 - `facts.py` is the single definition of lead time and flow; the rules, the checker and the LLM prompt all read
   it, so a label disagreement is traced to one place.
 - The API reads `packs.parquet` with `read_parquet` and a bound `move_id` (200-row row groups, sorted by id), the
   feed from the flat `explanations.parquet`; both are optional, and the LLM panel degrades to "not generated yet".
 - The website needs nothing from the LLM: timeline and rule-based explanation come from the same file.
-- Tests use fixtures and a fake client (success, refusal, max_tokens, parse error, invented id, API errors,
-  shuffled batch); nothing touches the network or real data.
+- Tests use fixtures, a fake Anthropic client, a fake HTTP transport for OpenRouter and tiny zipped GKG files
+  built in code; nothing touches the network or real data.

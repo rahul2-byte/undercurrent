@@ -128,7 +128,13 @@ class Engine:
         self.on_minute = None  # callable(boundary), used by the evaluation
 
     def __getstate__(self):
-        return {k: v for k, v in self.__dict__.items() if k not in self._SERVICES}
+        state = {k: v for k, v in self.__dict__.items() if k not in self._SERVICES}
+        # The hour's tables are slices of the source's batches, and pickling a slice writes all
+        # it was cut from (a checkpoint of 3.8 GB instead of 0.5 GB): save a copy of the rows.
+        if self.hour_tables:
+            hour = pa.concat_tables(self.hour_tables)
+            state["hour_tables"] = [hour.take(np.arange(hour.num_rows))]
+        return state
 
     def _register_known_moves(self) -> None:
         """Moves already visible at the start are remembered, not announced."""

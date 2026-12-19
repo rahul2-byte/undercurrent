@@ -18,7 +18,11 @@ detect moves  ->  score orders  ->  score traders  ->  detect wash  ->  explain 
 2. **Trade anomaly.** Scores every taker order for how unusual it is (Isolation Forest) and how much it resembles flow that precedes a move (boosted trees on a weak label).
 3. **Trader scores.** Order markouts and a luck-adjusted edge per wallet (cluster-robust t, shrinkage, permutation test, FDR), tested for whether skill persists into a later period.
 4. **Wash-like volume.** Pair round trips, rings and co-trading wallet links, with injected patterns, decoys and null models to measure recall and false positives.
-5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation shown on the move page. A Claude Haiku layer (structured output, citations by evidence id, grounding checker) is built and tested; it runs once API credentials exist. **Current state: every move's explanation says "unclear".** GDELT rate-limited the news backfill, so only 6 moves have a news lookup, and without news the rules do not claim a cause. See [docs/methods/explainer.md](docs/methods/explainer.md).
+5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation shown on the move page. A Claude Haiku layer (structured output, citations by evidence id, grounding checker) is built and tested; it runs once an API key is set. **Current state: weak.** The rules name news for 9% of moves and order flow for 4%; the rest say "unclear". See [docs/methods/explainer.md](docs/methods/explainer.md).
+
+**Live.** The same detectors run on a stream of trades (a replay of past data, or the Polygon chain) with a `/live` page, a drift check and retraining that keeps the old model unless a new one is clearly better. A new live run first reads the blocks since the archive ends, which takes hours. See [docs/methods/live.md](docs/methods/live.md).
+
+![The live page](docs/img/live.png)
 
 The website has a page for each of these, and an [Evaluation page](docs/img/evaluation.png) that reads every number live from the evaluation files.
 
@@ -77,6 +81,8 @@ uv run undercurrent score-trades           # about 13 minutes, about 5.5 GB peak
 uv run undercurrent score-wallets          # about 6 minutes, needs score-trades
 uv run undercurrent detect-wash            # about 26 minutes, up to 3 workers
 uv run undercurrent serve                  # API on http://localhost:8000 (docs at /docs)
+uv run undercurrent replay --from 2026-12-08 --to 2026-12-12 --speed 60   # watch /live
+uv run undercurrent live                   # the same on the Polygon chain (first catches up, takes hours)
 cd web && npm ci && npm run dev      # site on http://localhost:5173
 ```
 
@@ -91,7 +97,8 @@ Left in on purpose; details in [docs/methods](docs/methods/) and the Evaluation 
 - **The move detector is not better at finding jumps** than a 10-point rule (61.2% vs 59.2% recall); it is better on small jumps and exact start dating, and has far fewer false alarms.
 - **The trader edge score is not a better ranking than the hit rate.** It is the better estimate, not the better ranker.
 - **Hold-to-resolution ROI and volume do not predict skill.** The strongest "edge" wallets trade tiny dollar amounts.
-- **The move explainer does not explain anything yet.** Every driver label is "unclear" because news coverage is almost empty, and the LLM layer has not been run on real data.
+- **The move explainer's news labels are mostly coincidence.** A matching headline appears near 19.0% of moves and near 13.2% of the same times a week earlier, so about two in three could be chance. The LLM layer has not been run on real data.
+- **The live run has not reached the head of the chain.** It read ten hours of new trades, raised alerts and survived a forced kill, but was stopped while catching up, because free nodes need 11 to 22 hours for a six-day gap.
 - **The wash detector flags 8.7% of market-maker look-alikes**, and its real-data precision is unmeasured (`detect-wash` exports a human review set, which is unlabelled and kept out of the repo because it lists real wallets).
 
 ## Limitations

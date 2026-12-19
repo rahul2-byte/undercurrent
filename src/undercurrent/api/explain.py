@@ -60,13 +60,16 @@ class NewsItem(BaseModel):
     seen_ts: int
     lead_s: int  # seen minus move start; positive = after the first trade
     score: float
-    match: str  # strong | weak
+    match: str  # strong | weak | loose (names the subject, does not count as relevant)
     matched: list[str] = []
 
 
 class NewsBlock(BaseModel):
-    coverage: str  # gdelt | out_of_range | not_searched | no_query | error
+    coverage: str  # gdelt | out_of_range | not_searched | no_query | too_general | error
     query: str | None = None
+    source: str | None = None  # gkg_raw (title-only match) | doc_api
+    files_present: int | None = None  # gkg_raw: 15-minute files of the window that were read
+    files_expected: int | None = None
     n_articles: int | None = None
     truncated: bool = False
     n_relevant_in_frame: int = 0

@@ -50,6 +50,7 @@ class NewsQuery:
     anchors: tuple[tuple[str, ...], ...]  # entity phrases as lowercase token tuples
     keywords: tuple[str, ...]  # lowercase keywords used for local overlap scoring
     entities: tuple[str, ...] = field(default=())  # display form of the anchors
+    terms: tuple[tuple[str, ...], ...] = field(default=())  # every ANDed part of `query`
 
 
 def _clean(word: str) -> str:
@@ -129,4 +130,5 @@ def build_query(question: str, event_title: str | None = None) -> NewsQuery | No
         anchor_tuples = tuple((w,) for w in parts)
     query = " ".join(parts) + " sourcelang:english"
     return NewsQuery(query=query, anchors=anchor_tuples, keywords=tuple(keywords),
-                     entities=tuple(anchors))
+                     entities=tuple(anchors),
+                     terms=tuple(tuple(p.strip('"').lower().split()) for p in parts))

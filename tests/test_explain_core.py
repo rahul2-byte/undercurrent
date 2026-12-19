@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from explain_fixtures import START, article, order, pack
+from datetime import UTC, datetime
+
+from explain_fixtures import START, article, base_pack, news, order, pack
 
 from undercurrent.explain import grounding
 from undercurrent.explain.facts import UNCERTAINTY_S
+from undercurrent.explain.pack import match_start
+from undercurrent.explain.run import finish_pack
 from undercurrent.explain.timeline import evidence_times
 
 
@@ -114,3 +118,25 @@ def test_evidence_times_cover_every_cited_kind():
     ev = evidence_times(p)
     assert ev["wallet:0xaaa"] == [] and ev["trade:900:5"] == [(START, 2)]
     assert {"move:mv0000000000001", "order:880:1", "news:0000000001"} <= set(ev)
+
+
+def test_match_start_comes_from_a_dated_slug_and_its_end_date():
+    at = datetime(2026, 11, 30, 0, 30, tzinfo=UTC)
+    assert match_start("nba-lal-hou-2026-11-30", at.replace(day=30)) == int(at.timestamp())
+    day = int(datetime(2026, 11, 10, tzinfo=UTC).timestamp())
+    assert match_start("bkjpn-chi-osa-2026-11-10", datetime(2026, 11, 17, tzinfo=UTC)) == day
+    assert match_start("sea-a-b-2026-11-10-more-markets", None) == day
+    assert match_start("bitcoin-above-on-november-30", at) is None
+    assert match_start(None, at) is None
+
+
+def test_a_move_during_a_match_claims_no_driver():
+    base = base_pack(orders=[order()])
+    base["move"]["match_start_ts"] = START - 1800
+    done = finish_pack(base, news([article(1, -600)]))
+    e = done["rule_explanation"]
+    assert (e["driver"], e["rule"]) == ("unclear", "R7") and e["grounding"]["ok"]
+    assert "during a match" in done["headline"]["text"] and not done["headline"]["claim"]
+    assert not grounding.check(_expl(driver="news"), done)["driver_consistent"]
+    base["move"]["match_start_ts"] = START + 3600  # the move came before the match
+    assert finish_pack(base, news([article(1, -600)]))["rule_explanation"]["driver"] == "news"

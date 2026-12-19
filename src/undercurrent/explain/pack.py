@@ -19,8 +19,10 @@ one query per move; run it under `flock data/.heavy.lock`.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 
 import duckdb
 
@@ -36,6 +38,25 @@ PRE_WINDOW_S = 6 * 3600  # same horizon as the trade anomaly labels
 SCHEMA = 1
 
 
+_MATCH_SLUG = re.compile(r"^[a-z0-9]+-.+-(\d{4}-\d{2}-\d{2})(?:-|$)")
+
+
+def match_start(event_slug: str | None, end_date: datetime | None) -> int | None:
+    """Scheduled start of the match a market is about (unix seconds), or None for other markets.
+
+    Match markets have a dated slug ("nba-lal-hou-2026-11-30") and, for most leagues, an
+    `end_date` equal to the scheduled start. Where `end_date` is days away from the slug's date
+    (some tennis, cricket and basketball leagues) the start time is unknown, so the whole match
+    day counts: the earlier of the two clocks, conservative for "was this move during play?"."""
+    m = _MATCH_SLUG.match(event_slug or "")
+    if not m:
+        return None
+    day = datetime.strptime(m.group(1), "%Y-%m-%d").replace(tzinfo=UTC)
+    if end_date is not None and day - timedelta(days=1) <= end_date < day + timedelta(days=2):
+        return int(end_date.timestamp())
+    return int(day.timestamp())
+
+
 def _src(path) -> str:
     return "read_parquet('" + str(path).replace("'", "''") + "')"
 
@@ -45,7 +66,7 @@ def select_universe(con: duckdb.DuckDBPyConnection, max_reverted: int | None = N
     cap = config.EXPLAIN_MAX_REVERTED if max_reverted is None else max_reverted
     cur = con.execute(
         f"""WITH mv AS (
-              SELECT mv.*, m.question, m.event_title, m.event_id,
+              SELECT mv.*, m.question, m.event_title, m.event_id, m.event_slug, m.end_date,
                      row_number() OVER (PARTITION BY mv.kind ORDER BY abs(mv.delta_pp) DESC,
                                         mv.move_id) AS rk
               FROM {_src(config.moves_path())} mv JOIN markets m ON m.id = mv.market_id
@@ -244,6 +265,7 @@ def build_base_packs(max_reverted: int | None = None, limit: int | None = None,
             "move": {
                 "id": f"move:{mid}", "market_id": m["market_id"], "question": m["question"],
                 "event_title": m["event_title"], "window": m["window"], "kind": m["kind"],
+                "match_start_ts": match_start(m.get("event_slug"), m.get("end_date")),
                 "direction": m["direction"], "start_ts": m["start_ts"], "end_ts": m["end_ts"],
                 "p_before": m["p_before"], "p_end": m["p_end"],
                 "delta_pp": m["delta_pp"], "z": m["z"], "horizon_min": m["horizon_min"],

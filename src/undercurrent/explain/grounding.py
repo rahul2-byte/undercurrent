@@ -56,9 +56,9 @@ def check(expl: dict, pack: dict) -> dict:
         # Same bar as rule R2: a STRONG title match seen no later than the timing margin after
         # the start. Weak matches alone never support "news-led" (rule R3 says unclear).
         consistent = (f["strong_lead_s"] is not None and f["strong_lead_s"] <= UNCERTAINTY_S
-                      and not f["trading_before_news"])
+                      and not f["trading_before_news"] and not f["in_play"])
     elif d == "flow":
-        consistent = (f["covered"] and f["flow_signal"]
+        consistent = (f["covered"] and f["flow_signal"] and not f["n_loose"] and not f["in_play"]
                       and (f["trading_before_news"] or not f["has_relevant"]))
     else:
         consistent = d == "unclear"

@@ -124,6 +124,17 @@ def news_cache_dir() -> Path:
     return derived_dir() / "news_cache"
 
 
+def gkg_dir() -> Path:
+    """Title index built from GDELT's raw 15-minute GKG files: one parquet and one manifest per
+    day (see news/gkg.py)."""
+    return derived_dir() / "news" / "gkg"
+
+
+def news_matches_path() -> Path:
+    """Per-move articles found in the title index (see news/match.py)."""
+    return derived_dir() / "news" / "gkg_matches.parquet"
+
+
 def explainer_eval_path() -> Path:
     return derived_dir() / "eval" / "explainer_eval.json"
 

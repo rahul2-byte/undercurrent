@@ -17,6 +17,7 @@ Time proximity only orders articles of similar relevance; it never makes an arti
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from undercurrent.news.queries import NewsQuery
 
@@ -24,16 +25,29 @@ _TOKEN = re.compile(r"[a-z0-9]+")
 WEAK_SCORE = 0.45
 
 
-def _title_tokens(title: str) -> set[str]:
+def title_tokens(title: str) -> set[str]:
     toks = set(_TOKEN.findall((title or "").lower().replace("'s", "")))
     return toks | {t[:-1] for t in toks if t.endswith("s") and len(t) > 4}
 
 
+@lru_cache(maxsize=65536)
+def words(term: str) -> tuple[str, ...]:
+    """A query word split the way titles are ("saint-germain" -> saint, germain)."""
+    return tuple(_TOKEN.findall(term.lower()))
+
+
+def has_phrase(toks: set[str], phrase: tuple[str, ...]) -> bool:
+    return all(w in toks for t in phrase for w in words(t))
+
+
 def score_article(title: str, q: NewsQuery) -> dict:
-    toks = _title_tokens(title)
-    hits = [all(t in toks for t in a) for a in q.anchors]
+    return score_tokens(title_tokens(title), q)
+
+
+def score_tokens(toks: set[str], q: NewsQuery) -> dict:
+    hits = [has_phrase(toks, a) for a in q.anchors]
     anchor_frac = sum(hits) / len(hits) if hits else 0.0
-    kw = [k for k in q.keywords if k in toks]
+    kw = [k for k in q.keywords if has_phrase(toks, (k,))]
     kw_overlap = len(kw) / len(q.keywords) if q.keywords else 0.0
     score = 0.6 * anchor_frac + 0.4 * kw_overlap
     if anchor_frac == 1.0 and q.anchors:

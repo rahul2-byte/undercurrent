@@ -3,6 +3,7 @@ import MarketPage from "./pages/Market";
 import MarketsPage from "./pages/Markets";
 import MovePage from "./pages/Move";
 import EvaluationPage from "./pages/Evaluation";
+import LivePage from "./pages/Live";
 import MovesPage from "./pages/Moves";
 import OverviewPage from "./pages/Overview";
 import UnusualPage from "./pages/Unusual";
@@ -22,6 +23,7 @@ export default function App() {
             <NavLink to="/" end>
               Overview
             </NavLink>
+            <NavLink to="/live">Live</NavLink>
             <NavLink to="/markets">Markets</NavLink>
             <NavLink to="/moves">Moves</NavLink>
             <NavLink to="/unusual">Unusual trades</NavLink>
@@ -34,6 +36,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<OverviewPage />} />
+          <Route path="/live" element={<LivePage />} />
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/markets/:id" element={<MarketPage />} />
           <Route path="/moves" element={<MovesPage />} />

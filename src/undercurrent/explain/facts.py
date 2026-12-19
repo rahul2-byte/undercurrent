@@ -45,12 +45,15 @@ def news_facts(pack: dict) -> dict:
     first = news.get("first_relevant")
     strong = news.get("first_strong")
     lead_s = first["lead_s"] if first else None
-    clear = lead_s is not None and lead_s > UNCERTAINTY_S
+    loose = news.get("n_loose_around_start", 0) if covered else 0
+    # headlines naming the subject around the start mean trading cannot be shown to come first
+    clear = lead_s is not None and lead_s > UNCERTAINTY_S and not loose
     return {
         "covered": covered,
         "truncated": bool(news.get("truncated")),
         "n_relevant": news.get("n_relevant_in_frame", 0) if covered else 0,
         "has_relevant": first is not None,
+        "n_loose": loose,
         "first_id": first["id"] if first else None,
         "lead_s": lead_s,
         "lead_min": round(lead_s / 60, 1) if lead_s is not None else None,
@@ -61,5 +64,15 @@ def news_facts(pack: dict) -> dict:
     }
 
 
+def in_play(pack: dict) -> bool:
+    """The move started after its match's scheduled start: the price follows the play, so the
+    time of a headline says nothing about the cause."""
+    start = pack["move"].get("match_start_ts")
+    return start is not None and pack["move"]["start_ts"] >= start
+
+
 def all_facts(pack: dict) -> dict:
-    return {**news_facts(pack), **flow_facts(pack)}
+    f = {**news_facts(pack), **flow_facts(pack), "in_play": in_play(pack)}
+    if f["in_play"]:
+        f["trading_before_news"] = False
+    return f

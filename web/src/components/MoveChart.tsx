@@ -17,9 +17,20 @@ const COLORS = { text: "#8e9aa5", grid: "#1d2429", accent: "#4db6ac", volume: "#
 // Minutes without trades are filled (price carried forward, volume 0) so the time axis is
 // proportional to real time; the line is a DOM element positioned from the chart's own
 // time-to-pixel conversion, and follows zooming, scrolling and resizing.
-export default function MoveChart({ series, move }: { series: MinutePoint[]; move: Move }) {
+export default function MoveChart({
+  series,
+  move,
+  endTs,
+  startLabel = "start",
+}: {
+  series: MinutePoint[];
+  move: Pick<Move, "start_ts">;
+  endTs?: number;
+  startLabel?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
+  const endLine = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!host.current || series.length === 0) return;
@@ -83,19 +94,23 @@ export default function MoveChart({ series, move }: { series: MinutePoint[]; mov
     if (panes.length > 1) panes[0].setStretchFactor(3);
     chart.timeScale().fitContent();
 
-    // The start line: x of the start minute, plus the seconds into that minute.
-    const startMinute = Math.floor(move.start_ts / 60) * 60;
+    // The start line (and end line, when given): x of the minute, plus the seconds into it.
     const place = () => {
-      const el = line.current;
-      if (!el) return;
-      const x = chart.timeScale().timeToCoordinate(startMinute as UTCTimestamp);
-      if (x === null) {
-        el.style.display = "none";
-        return;
+      for (const [el, ts] of [
+        [line.current, move.start_ts],
+        [endLine.current, endTs],
+      ] as const) {
+        if (!el) continue;
+        const minute = ts === undefined ? 0 : Math.floor(ts / 60) * 60;
+        const x = ts === undefined ? null : chart.timeScale().timeToCoordinate(minute as UTCTimestamp);
+        if (ts === undefined || x === null) {
+          el.style.display = "none";
+          continue;
+        }
+        const spacing = chart.timeScale().options().barSpacing;
+        el.style.display = "block";
+        el.style.left = `${x + ((ts - minute) / 60) * spacing}px`;
       }
-      const spacing = chart.timeScale().options().barSpacing;
-      el.style.display = "block";
-      el.style.left = `${x + ((move.start_ts - startMinute) / 60) * spacing}px`;
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(place);
     const ro = new ResizeObserver(place);
@@ -105,13 +120,16 @@ export default function MoveChart({ series, move }: { series: MinutePoint[]; mov
       ro.disconnect();
       chart.remove();
     };
-  }, [series, move]);
+  }, [series, move, endTs]);
 
   return (
     <div className="chart-wrap">
       <div ref={host} className="chart" />
       <div ref={line} className="start-line" aria-hidden>
-        <span>start</span>
+        <span>{startLabel}</span>
+      </div>
+      <div ref={endLine} className="start-line end-line" aria-hidden>
+        <span>end</span>
       </div>
     </div>
   );

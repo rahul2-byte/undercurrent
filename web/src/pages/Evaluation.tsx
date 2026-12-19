@@ -1,6 +1,8 @@
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import ExplainerSection from "../components/eval/ExplainerSection";
 import { headlines } from "../components/eval/headlines";
+import LiveSection from "../components/eval/LiveSection";
 import MovesSection from "../components/eval/MovesSection";
 import TradeSection from "../components/eval/TradeSection";
 import TradersSection from "../components/eval/TradersSection";
@@ -16,6 +18,10 @@ export default function EvaluationPage() {
   const d = useEvalData();
   const heads = headlines(d);
   const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading;
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash && !anyLoading) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, anyLoading]);
   return (
     <>
       <h1>Evaluation</h1>
@@ -31,6 +37,8 @@ export default function EvaluationPage() {
         <a href="#traders">Trader scores</a>
         <a href="#wash">Wash trading</a>
         <a href="#explainer">Explainer</a>
+        <a href="#live">Live</a>
+        <a href="#drift">Drift</a>
       </nav>
 
       <h2 className="eval-first">Headline findings</h2>
@@ -60,6 +68,7 @@ export default function EvaluationPage() {
       <TradersSection state={d.traders} />
       <WashSection state={d.wash} />
       <ExplainerSection state={d.explainer} />
+      <LiveSection />
     </>
   );
 }

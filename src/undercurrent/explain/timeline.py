@@ -16,6 +16,7 @@ from undercurrent.explain.facts import (
     SEEN_GRANULARITY_S,
     UNCERTAINTY_S,
     UNUSUAL_SCORE_A,
+    in_play,
     news_facts,
 )
 
@@ -73,14 +74,24 @@ def build_timeline(pack: dict) -> list[dict]:
 def headline(pack: dict) -> dict:
     """The one-line statement above the timeline; `claim` is true only when the rule allows it."""
     f = news_facts(pack)
+    if in_play(pack):
+        return {"claim": False,
+                "text": "This move happened during a match: prices follow the play, so headline "
+                        "timing says nothing about its cause"}
     if not f["covered"]:
         why = {"out_of_range": "news search not available for this period (GDELT reaches back "
                                "about 3 months)",
                "not_searched": "no news search was run for this move",
                "no_query": "no usable search keywords in the market question",
+               "too_general": "the market question gives a single search word, which headlines "
+                              "carry at any hour, so none could be tied to this move",
                "error": "the news search returned an error"}
         return {"claim": False, "text": "No news timing: "
                 + why.get(pack["news"]["coverage"], "news not searched")}
+    if f["n_loose"] and (not f["has_relevant"] or f["lead_s"] > UNCERTAINTY_S):
+        return {"claim": False,
+                "text": "Headlines naming the subject were seen around the start, none of them "
+                        "a close enough match to count as news about this move"}
     if not f["has_relevant"]:
         return {"claim": False,
                 "text": "GDELT saw no relevant article from 3 hours before the start onward "

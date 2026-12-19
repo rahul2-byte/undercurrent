@@ -34,6 +34,9 @@ export interface NewsItem {
 export interface NewsBlock {
   coverage: string;
   query: string | null;
+  source: "gkg_raw" | "doc_api" | null;
+  files_present: number | null;
+  files_expected: number | null;
   n_articles: number | null;
   truncated: boolean;
   n_relevant_in_frame: number;

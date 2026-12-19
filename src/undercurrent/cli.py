@@ -1,6 +1,7 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
-`score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `explain-rules`,
-`explain-moves`, `eval-explainer`), the live ones (`replay`, `eval-live`, `chain-check`,
+`score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `fetch-gkg`, `match-news`,
+`explain-rules`, `explain-moves`, `eval-explainer`), the live ones (`live`, `replay`,
+`eval-live`, `check-drift`, `retrain-trades`), the chain commands (`chain-check`,
 `chain-tail`) and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
@@ -61,6 +62,15 @@ def main(argv: list[str] | None = None) -> None:
     fn.add_argument("--n-info", type=int, default=700, help="largest information moves to search")
     fn.add_argument("--n-reverted", type=int, default=100, help="largest reverted moves (contrast)")
     fn.add_argument("--max-minutes", type=float, default=90, help="stop after this long")
+    fg = sub.add_parser("fetch-gkg", help="download GDELT raw GKG files into the daily title "
+                        "index; resumable, stops if the server refuses")
+    fg.add_argument("--range", dest="ranges", action="append",
+                    choices=["recent_2026", "election_2024"],
+                    help="which window (default: recent_2026, then election_2024)")
+    mn = sub.add_parser("match-news", help="match the title index to the moves (run before "
+                        "explain-rules)")
+    mn.add_argument("--tune", action="store_true", help="instead, compare the title rules on "
+                    "real and week-earlier windows; writes derived/eval/news_rule_tuning.json")
     sub.add_parser("explain-rules", help="assemble packs: news, timeline, rule-based explanation, "
                    "grounding, evaluation JSON and the hand-label CSV")
     em = sub.add_parser("explain-moves", help="LLM explanations (Claude Haiku 5.5); needs "
@@ -72,6 +82,10 @@ def main(argv: list[str] | None = None) -> None:
                     help="write the request payloads and a cost estimate; no API call")
     em.add_argument("--collect", metavar="BATCH_ID", default=None,
                     help="fetch the results of a finished batch started earlier")
+    em.add_argument("--provider", choices=["openrouter", "anthropic"], default=None,
+                    help="default: openrouter when OPENROUTER_API_KEY is set (env or .env)")
+    em.add_argument("--max-usd", type=float, default=5.0,
+                    help="stop the run before its reported cost could pass this")
     sub.add_parser("eval-explainer", help="rescore explainer_eval.json (incl. hand labels)")
     cc = sub.add_parser("chain-check", help="compare decoded Polygon logs with the dataset; "
                         "writes derived/eval/chain_eval.json")
@@ -91,6 +105,32 @@ def main(argv: list[str] | None = None) -> None:
     rp.add_argument("--metadata", default="chain", choices=("chain", "warehouse"),
                     help="chain (default): market end dates are unknown, as on the live chain; "
                          "warehouse: use them, to compare with the batch job")
+    rp.add_argument("--record", action="store_true",
+                    help="keep every scored order with its features (for check-drift)")
+    lv = sub.add_parser("live", help="run the live engine on the Polygon chain; Ctrl-C saves and "
+                                     "stops, the same command resumes")
+    lv.add_argument("--name", default="live", help="run folder under data/live/")
+    start = lv.add_mutually_exclusive_group()
+    start.add_argument("--catch-up", action="store_true",
+                       help="the default for a new run: fetch every block since the warehouse "
+                            "ends, then follow the head (can take hours)")
+    start.add_argument("--quick", action="store_true",
+                       help="a new run starts at the head instead; it has no recent history, so "
+                            "it scores little for hours and marks alerts as limited")
+    lv.add_argument("--fresh", action="store_true", help="delete the run and start over")
+    lv.add_argument("--retention-days", type=float, default=30,
+                    help="how long trade files are kept (about 100 MB a day)")
+    cd = sub.add_parser("check-drift", help="compare recent live or replayed orders with the "
+                                            "training period; writes derived/eval/drift.json")
+    cd.add_argument("--run", default=None, help="run with recorded orders (default: the newest)")
+    cd.add_argument("--days", type=float, default=7, help="how much of the run to look at")
+    rt = sub.add_parser("retrain-trades", help="train a challenger pre-move model and promote it "
+                                               "only if clearly better on later data")
+    rt.add_argument("--dry-run", action="store_true", help="report only; write no model")
+    rt.add_argument("--live-run", default=None,
+                    help="also use this run's trade files after the warehouse ends")
+    rt.add_argument("--test-days", type=float, default=7)
+    rt.add_argument("--val-days", type=float, default=10)
     ev = sub.add_parser("eval-live", help="replay checks: parity with the batch jobs, alert "
                                           "statistics, speed, later trades, crash recovery")
     ev.add_argument("--from", dest="start", default="2026-12-08")
@@ -168,6 +208,27 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(run_pass(args.n_info, args.n_reverted, log=lambda m: print(m, flush=True),
                                   max_minutes=args.max_minutes),
                          indent=2))
+    elif args.command == "fetch-gkg":
+        from undercurrent.news.gkg import Downloader
+
+        stats = Downloader(log=lambda m: print(m, flush=True)).run(
+            args.ranges or ["recent_2026", "election_2024"])
+        raise SystemExit(3 if stats["stopped"] else 0)
+    elif args.command == "match-news":
+        import json
+
+        from undercurrent.news.match import match_news, tune
+
+        def say(m):
+            print(m, flush=True)
+
+        if args.tune:
+            res = tune(log=say)
+            out = config.derived_dir() / "eval" / "news_rule_tuning.json"
+            out.write_text(json.dumps(res, indent=1))
+            print(json.dumps(res, indent=1))
+        else:
+            print(json.dumps(match_news(log=say), indent=1))
     elif args.command in ("explain-rules", "eval-explainer"):
         from undercurrent.explain.pipeline import explain_rules, rescore
 
@@ -175,7 +236,8 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "explain-moves":
         from undercurrent.explain.llm import cli_explain_moves
 
-        raise SystemExit(cli_explain_moves(args.limit, args.batch, args.dry_run, args.collect))
+        raise SystemExit(cli_explain_moves(args.limit, args.batch, args.dry_run, args.collect,
+                                           provider=args.provider, max_usd=args.max_usd))
     elif args.command == "chain-check":
         import json
 
@@ -192,12 +254,41 @@ def main(argv: list[str] | None = None) -> None:
         import json
 
         from undercurrent.live.engine_run import parse_time, run_replay
+        from undercurrent.live.runner import RunnerError, replay_guard
 
         speed = None if args.speed == "max" else float(args.speed.rstrip("x"))
-        summary = run_replay(parse_time(args.start), parse_time(args.end), args.name,
-                             speed=speed, fresh=args.fresh, metadata=args.metadata,
-                             log=lambda m: print(m, flush=True))
+        start, end = parse_time(args.start), parse_time(args.end)
+        try:
+            with replay_guard(args.name, speed=speed, from_ts=start, to_ts=end):
+                summary = run_replay(start, end, args.name, speed=speed, fresh=args.fresh,
+                                     record=args.record, metadata=args.metadata,
+                                     log=lambda m: print(m, flush=True))
+        except RunnerError as err:
+            raise SystemExit(str(err)) from None
         print(json.dumps(summary, indent=2))
+    elif args.command == "live":
+        import json
+
+        from undercurrent.live.runner import RunnerError, run_live
+
+        try:
+            summary = run_live(args.name, quick=args.quick, fresh=args.fresh,
+                               retention_days=args.retention_days,
+                               log=lambda m: print(m, flush=True))
+        except RunnerError as err:
+            raise SystemExit(str(err)) from None
+        except KeyboardInterrupt:
+            raise SystemExit("aborted; the last saved checkpoint stays") from None
+        print(json.dumps(summary, indent=2))
+    elif args.command == "check-drift":
+        from undercurrent.live.drift import check_drift
+
+        check_drift(args.run, args.days, log=lambda m: print(m, flush=True))
+    elif args.command == "retrain-trades":
+        from undercurrent.live.retrain import retrain
+
+        retrain(dry_run=args.dry_run, live_run=args.live_run, test_days=args.test_days,
+                val_days=args.val_days, log=lambda m: print(m, flush=True))
     elif args.command == "eval-live":
         from undercurrent.live.engine_eval import eval_live
 

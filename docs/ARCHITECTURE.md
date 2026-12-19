@@ -8,6 +8,10 @@ Undercurrent turns a public archive of Polymarket trades into five layers that e
 
 `web/src/pages/Evaluation.tsx` (route `/evaluation`) renders one section per model in pipeline order (moves, trade anomaly, trader scores, wash trading, explainer). Components are in `web/src/components/eval/`: `Section.tsx` (section frame, results table, limitations list), one `*Section.tsx` per model, `charts.tsx` (hand-written accessible SVG charts: dot-and-interval, grouped columns, reliability plot), `evalutil.ts` (safe readers: a missing endpoint or field becomes "n/a", never an exception), `headlines.ts` (the headline findings, shared with the Overview "Key findings" panel) and `useEvalData.ts` (the five fetches). Nothing is hard-coded: prose, tables and chart data are built from the JSON at runtime. The explainer section calls `/api/eval/explainer`; if that file is missing, the page shows "pending". `GET /api/eval` (`api/evaluation.py`) lists which evaluation files exist and when they were generated.
 
+## Live layer
+
+`live/engine*.py` runs the detectors on trade batches from a warehouse replay or the Polygon follower and writes `data/live/<run>/` (SQLite in WAL mode, hourly trade parquet, a checkpoint). `live/runner.py` (`undercurrent live`) drives it from the chain; `api/live.py` reads those files (`/api/live/*`, `/api/eval/live|chain|drift`); `web/src/pages/Live.tsx` (route `/live`) polls them. `live/drift.py` and `live/retrain.py` compare recent data with the training period and test a newer pre-move model against the current one, both on `live/feature_sample.py`, which runs the batch feature code. See [methods/live-engine.md](methods/live-engine.md) and [methods/live.md](methods/live.md).
+
 ## Data flow
 
 ```

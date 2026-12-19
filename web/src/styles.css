@@ -373,6 +373,9 @@ table.narrow {
   font: 400 12px var(--mono);
   color: var(--text);
 }
+.end-line span {
+  top: 22px;
+}
 .crumb + h1 svg {
   vertical-align: 0;
 }
@@ -431,4 +434,23 @@ table.narrow {
 }
 button.addr {
   white-space: nowrap;
+}
+
+/* Narrow screens: the page links wrap under the name instead of widening the page. */
+@media (max-width: 700px) {
+  .topbar-inner,
+  main {
+    padding-left: var(--s2);
+    padding-right: var(--s2);
+  }
+  .topbar-inner {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0 var(--s3);
+    padding-top: var(--s1);
+  }
+  nav {
+    flex-wrap: wrap;
+    gap: 0 var(--s2);
+  }
 }

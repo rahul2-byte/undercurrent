@@ -12,9 +12,11 @@ Driver labels
   unclear  anything else: no news coverage, only weak matches, or timing/flow evidence too thin
 
 Rules, in order (first match wins):
+  R7 the move started during a match           -> unclear (the price follows the play)
   R1 no news coverage                          -> unclear
   R2 strong relevant article, lead <= margin   -> news
   R3 weak relevant article only, lead <= margin-> unclear (weak match is not enough)
+  R6 flow signal, but headlines naming the subject were seen around the start -> unclear
   R4 flow signal and (no relevant news, or news clearly after the start) -> flow
   R5 otherwise                                 -> unclear
 `confidence` is low for everything: there are no labels yet, so no rule is calibrated; `strength`
@@ -35,13 +37,17 @@ def _hm(ts: int, secs: bool = False) -> str:
 
 def decide(facts: dict) -> tuple[str, str]:
     """(driver, rule id)."""
+    if facts["in_play"]:
+        return "unclear", "R7"
     if not facts["covered"]:
         return "unclear", "R1"
     strong_ok = facts["strong_lead_s"] is not None and facts["strong_lead_s"] <= UNCERTAINTY_S
     if strong_ok:
         return "news", "R2"
-    if facts["has_relevant"] and not facts["trading_before_news"]:
+    if facts["has_relevant"] and facts["lead_s"] <= UNCERTAINTY_S:
         return "unclear", "R3"
+    if facts["flow_signal"] and facts["n_loose"]:
+        return "unclear", "R6"
     # no relevant article seen is only evidence of "trading first" if the search was not
     # saturated (a full 250-article page may have hidden the relevant ones)
     if facts["flow_signal"] and (facts["has_relevant"] or not facts["truncated"]):
@@ -65,6 +71,13 @@ def explain(pack: dict) -> dict:
     caveats = ["GDELT seen times are quantised to 15 minutes and are at or after publication.",
                "A match on article titles is a keyword match, not proof the article is about the "
                "market's question."]
+    titles_only = news.get("source") == "gkg_raw"
+    if titles_only:
+        caveats.append("The news search read article titles in GDELT's English feed only, so an "
+                       "article whose headline does not name the subject is missed.")
+    if titles_only and driver == "news":
+        caveats.append("Matching headlines are often found at times when nothing happened too "
+                       "(see the evaluation page), so this is weak evidence of a cause.")
     if driver == "news":
         a = next(i for i in news["items"] if i["id"] == f["strong_id"])
         rel = ("before" if a["lead_s"] < 0 else "at about the same time as")
@@ -82,6 +95,8 @@ def explain(pack: dict) -> dict:
             ids.append(first["id"])
             timeline.append({"ts": first["seen_ts"], "claim": "First relevant article seen.",
                              "evidence_ids": [first["id"]]})
+        elif titles_only:
+            tail = "no headline in GDELT's English feed matched in the search window"
         else:
             tail = "GDELT saw no relevant article in the search window"
         s2 = (f"{f['n_unusual']} unusual same-direction order(s) worth ${f['unusual_usd']:,.0f} "
@@ -94,12 +109,23 @@ def explain(pack: dict) -> dict:
         ids.append(top["id"])
     else:
         why = {
+            "R7": "it started after the match's scheduled start: the price then follows the "
+                  "play, which the time of a headline cannot show",
             "R1": "there is no news coverage for this move "
                   f"({news.get('coverage', 'none').replace('_', ' ')})",
             "R3": "the only relevant articles are weak title matches",
             "R5": "neither a strong news match nor a clear unusual-flow signal was found",
+            "R6": "unusual orders came first, but headlines naming the subject were already out "
+                  "around the start, so trading cannot be shown to have come before the news",
         }[rule]
         s2 = f"No driver is claimed because {why}."
+        if rule == "R6":
+            a = next((i for i in news["items"] if i["match"] == "loose"), None)
+            if a:
+                s2 = s2[:-1] + f" [{a['id']}]."
+                ids.append(a["id"])
+                timeline.append({"ts": a["seen_ts"], "claim": "Headline naming the subject.",
+                                 "evidence_ids": [a["id"]]})
     ret = mv["retained"]
     if mv["p_6h_observed"]:
         p6 = persist_id(pack, "6h")
@@ -110,7 +136,8 @@ def explain(pack: dict) -> dict:
                          "evidence_ids": [p6]})
     else:
         s3 = "The data ends before six hours of follow-up exist."
-    strength = {"news": "strong" if f["strong_lead_s"] is not None and f["strong_lead_s"] <= 0
+    strength = {"news": "weak" if titles_only
+                else "strong" if f["strong_lead_s"] is not None and f["strong_lead_s"] <= 0
                 else "moderate", "flow": "moderate", "unclear": "none"}[driver]
     return {
         "source": "rules", "rule": rule, "driver": driver, "confidence": "low",

@@ -50,6 +50,19 @@ function Label({ e }: { e: TimelineEvent }) {
   );
 }
 
+// What was searched, so that "no article" can be read for what it is.
+function Searched({ news }: { news: MoveExplanation["news"] }) {
+  if (news.coverage !== "gdelt") return null;
+  const gap = news.truncated ? " Part of the search is missing, so an article may be absent from this list." : "";
+  if (news.source !== "gkg_raw") return <p className="searched muted">News: GDELT search API.{gap}</p>;
+  return (
+    <p className="searched muted">
+      News: article headlines only, GDELT English feed, {news.files_present} of {news.files_expected} 15-minute files from
+      24 h before to 6 h after the start.{gap}
+    </p>
+  );
+}
+
 export default function Timeline({ data, highlight }: { data: MoveExplanation; highlight: string | null }) {
   const refs = useRef(new Map<string, HTMLLIElement>());
   useEffect(() => {
@@ -59,6 +72,7 @@ export default function Timeline({ data, highlight }: { data: MoveExplanation; h
   return (
     <>
       <p className={`headline${data.headline.claim ? " claim" : ""}`}>{data.headline.text}</p>
+      <Searched news={data.news} />
       <ol className="tl">
         {data.timeline.map((e) => (
           <li

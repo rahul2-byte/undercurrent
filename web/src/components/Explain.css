@@ -17,6 +17,10 @@
   border-left: 3px solid var(--border-strong);
   background: var(--panel);
 }
+.searched {
+  margin: 0 0 var(--s2);
+  font-size: 0.85em;
+}
 .headline.claim {
   border-left-color: var(--accent);
 }

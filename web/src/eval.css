@@ -1,7 +1,8 @@
 /* Evaluation page. Teal = our model, grey = baselines, amber = unusual/warning; red stays for errors. */
 .eval-jump {
   display: flex;
-  gap: var(--s3);
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
   margin: 0 0 var(--s2);
   padding: var(--s1) 0;
   border-top: 1px solid var(--border);

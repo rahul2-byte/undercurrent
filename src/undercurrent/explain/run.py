@@ -1,6 +1,7 @@
 """Assemble final packs: news + timeline + rule-based explanation + grounding, for every move.
 
-Inputs: packs_base.jsonl (pack.py) and the GDELT cache (news/run.py). Outputs in derived/explain:
+Inputs: packs_base.jsonl (pack.py), the title-index matches (news/match.py) and the DOC cache.
+Outputs in derived/explain:
   packs.parquet         move_id, pack_json  (sorted by move_id, small row groups, so the API can
                         read one pack without decoding the rest)
   explanations.parquet  one flat row per move for the feed, filters and the evaluation
@@ -20,12 +21,13 @@ from undercurrent.explain.assemble import build_news_block
 from undercurrent.explain.facts import all_facts
 from undercurrent.explain.pack import read_base_packs
 from undercurrent.explain.timeline import build_timeline, headline
+from undercurrent.news.match import read_matches
 
 ROW_GROUP = 200
 
 
 def finish_pack(base: dict, news: dict | None = None) -> dict:
-    """News block (from the GDELT cache unless given), timeline, headline, rules, grounding."""
+    """News block (from the DOC cache unless given), timeline, headline, rules, grounding."""
     pack = {**base, "news": news if news is not None else build_news_block(base)}
     pack["timeline"] = build_timeline(pack)
     pack["headline"] = headline(pack)
@@ -49,8 +51,10 @@ def flat_row(pack: dict) -> dict:
         "has_news": bool(f["has_relevant"]), "n_relevant": int(f["n_relevant"]),
         "lead_min": f["lead_min"], "trading_before_news": bool(f["trading_before_news"]),
         "flow_signal": bool(f["flow_signal"]), "n_unusual": int(f["n_unusual"]),
+        "in_play": bool(f["in_play"]), "is_match": mv.get("match_start_ts") is not None,
         "unusual_usd": float(f["unusual_usd"]), "flow_ratio": float(f["flow_ratio"]),
         "truncated": bool(f["truncated"]),
+        "news_source": pack["news"].get("source"),
         "citation_validity": g["citation_validity"],
         "timestamp_grounding": g["timestamp_grounding"],
         "driver_consistent": bool(g["driver_consistent"]),
@@ -61,7 +65,9 @@ def flat_row(pack: dict) -> dict:
 
 def assemble_all(log=print) -> dict:
     bases = read_base_packs()
-    packs = [finish_pack(b) for b in sorted(bases, key=lambda p: p["move_id"])]
+    matches = read_matches()
+    packs = [finish_pack(b, build_news_block(b, matches))
+             for b in sorted(bases, key=lambda p: p["move_id"])]
     d = config.explain_dir()
     d.mkdir(parents=True, exist_ok=True)
     tbl = pa.table({"move_id": [p["move_id"] for p in packs],

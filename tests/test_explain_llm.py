@@ -176,7 +176,7 @@ def test_batch_not_finished_returns_none_and_failed_entries_are_recorded():
 def test_cost_estimate_and_dry_run_write_payloads(data_dir, p):
     est = llm.estimate_cost([llm.build_params(p)] * 10)
     assert est["n_requests"] == 10
-    assert est["usd_batch"] == pytest.approx(est["usd_sync"] / 2, rel=0.01)
+    assert est["usd_batch"] == pytest.approx(est["usd_sync"] / 2, abs=1e-4)  # 4-place rounding
     assert est["est_input_tokens"] > 10 * 800
     out = llm.dry_run([p])
     lines = (config.explain_dir() / "llm_dry_run" / "payloads.jsonl").read_text().splitlines()
@@ -195,6 +195,7 @@ def test_cli_without_credentials_stops_with_a_clear_message(data_dir, p, monkeyp
         raise llm.CredentialsError(llm.NO_CREDENTIALS)
 
     monkeypatch.setattr(llm, "make_client", no_client)
+    monkeypatch.setattr(llm, "default_provider", lambda: "anthropic")
     lines: list[str] = []
     assert llm.cli_explain_moves(5, False, False, None, log=lines.append) == 2
     assert "ant auth login" in lines[0] and "ANTHROPIC_API_KEY" in lines[0]

@@ -34,6 +34,11 @@ Say: "One section per model, each with a verdict, a table against baselines, cha
 
 Close: "The method that carries over is how to evaluate detectors with no labels: injection, nulls, time splits, ablations, and baselines on every claim."
 
+### Extra: live (`/live`), 40 seconds
+Before the demo, in a second terminal: `uv run undercurrent replay --from 2026-12-08 --to 2026-12-12 --speed 240`.
+(`uv run undercurrent live` follows the chain instead, but a new run first needs hours to catch up, so start it the day before.)
+Say: "The same detectors, fed past trades block by block, marked REPLAY. Alerts are provisional: a move stays 'pending' for six hours, and the page says when it was restarted or withdrawn. In the test replay about one move alert in five ended as a lasting move." Open one move alert and show 'Known when raised' next to 'Now'.
+
 ## Likely questions, short answers
 
 **How do you know the move detector works with no labels?** I inject jumps of known size into real series and measure recall, and I run the detector on a no-jump copy of each series to measure false alarms. Recall is 61.2%, no better than a fixed 10-point rule at 59.2%; the gain is fewer false alarms (0.015 against 1.14 per market-day) and exact start dating (94.2% of instant steps on the exact trade).
@@ -48,7 +53,7 @@ Close: "The method that carries over is how to evaluate detectors with no labels
 
 **How reliable is the 5.65% wash share?** It is "wash-like by this rule", not a measured wash rate. On injected patterns the rule finds 95.6% of rings and 68.5% of pair round trips, but flags 8.7% of market-maker look-alikes, and there are no real-data labels yet. The gap between 17.4% (2024) and 0.08% (2026) mixes market mix and time, so I do not read it as a trend.
 
-**Why not use Polymarket's own API?** It is not reachable from the author's location, so the build uses a public archive and, as a next step, on-chain data.
+**Why not use Polymarket's own API?** It is not reachable from the author's location, so the build uses a public archive and, for new trades, public Polygon nodes.
 
 **What would you do next?** Label the 80-row wash review set to get precision, add funding links from Polygon RPC, a direction-aware order-level target, more time windows for a real out-of-time test, and evaluate the move explainer (in progress).
 
