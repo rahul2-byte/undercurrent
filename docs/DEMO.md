@@ -43,7 +43,7 @@ Say: "The same detectors, fed past trades block by block, marked REPLAY. Alerts 
 
 **How do you know the move detector works with no labels?** I inject jumps of known size into real series and measure recall, and I run the detector on a no-jump copy of each series to measure false alarms. Recall is 61.2%, no better than a fixed 10-point rule at 59.2%; the gain is fewer false alarms (0.015 against 1.14 per market-day) and exact start dating (94.2% of instant steps on the exact trade).
 
-**Isn't a model that matches an ablation a failure?** It is a finding. Order and wallet features add nothing beyond what the market's recent activity says: PR-AUC 0.0387 against 0.0397. I would rather report that than a 2.4x lift on a task that measures the wrong thing.
+**Isn't a model that matches an ablation a failure?** It is a finding. Order and wallet features add only a little beyond what the market's recent activity says: PR-AUC 0.0387 against 0.0397. I would rather report that than a 2.4x lift on a task that measures the wrong thing.
 
 **Why markouts?** A buyer and a seller at the same moment get opposite markouts, so "this market is about to move" cancels and what is left is directional skill. I then test it out of sample: rank on part 1, measure on part 2 after a one-day gap.
 

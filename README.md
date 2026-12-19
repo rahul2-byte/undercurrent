@@ -24,6 +24,8 @@ detect moves  ->  score orders  ->  score traders  ->  detect wash  ->  explain 
 
 ![The live page](docs/img/live.png)
 
+**See every step and model in one place:** [notebooks/undercurrent_models.ipynb](notebooks/undercurrent_models.ipynb) goes from the raw data to the evaluation, retrains the models and compares alternatives. Run it with `uv sync --group notebook` and `uv run --group notebook jupyter lab notebooks/`.
+
 The website has a page for each of these, and a [Results page](docs/img/evaluation.png) that reads every number live from the evaluation files. It is black and white on purpose, in a light and a dark theme: in the results charts a solid mark is our method, a hollow one the simple alternative, a hatched one a look-alike or wash-like volume ([decision 0014](docs/decisions/0014-monochrome-redesign.md)).
 
 ![Results page](docs/img/evaluation.png)
@@ -92,7 +94,7 @@ Run times are from the author's laptop on the full data; the commands print prog
 
 Left in on purpose; details in [docs/methods](docs/methods/) and the Results page.
 
-- **The pre-move classifier does not find informative orders.** A model that sees only market activity matches it. Order and wallet features add nothing measurable. This is why traders are scored by markouts instead.
+- **The pre-move classifier is weak and memorises markets.** It scores about 0.4 PR-AUC on its training orders and 0.04 on later ones, and a model that sees only market activity nearly matches it. The notebook has a better-trained version (0.050); the site still uses the original. This is why traders are scored by markouts instead.
 - **The unusual-order score is worse than chance** at predicting moves: the most unusual orders are large one-offs in quiet markets.
 - **The move detector is not better at finding jumps** than a 10-point rule (61.2% vs 59.2% recall); it is better on small jumps and exact start dating, and has far fewer false alarms.
 - **The trader edge score is not a better ranking than the hit rate.** It is the better estimate, not the better ranker.

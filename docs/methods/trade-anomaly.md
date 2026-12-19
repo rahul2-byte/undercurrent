@@ -90,6 +90,14 @@ volatility lead; wallet features are near zero). Model A is *anti*-correlated wi
 orders (huge, one-off, in quiet markets) are less likely to precede a move than ordinary orders in busy markets. "Unusual" is useful
 as a description, not as a predictor of moves. P@100 has an interval from 0 to 48% (the top 100 sit in a handful of markets).
 
+**Later check (19 December 2026, `notebooks/undercurrent_models.ipynb`, on a 1-in-10 sample of orders).** Three points above need
+correcting or adding. (1) The model memorises markets: PR-AUC is about 0.4 on its training orders against 0.04 on later ones.
+(2) Weighting each order by 1/sqrt(orders in its market) and searching the settings on validation raised test PR-AUC from 0.042 to
+0.050 (difference 95% interval +0.004 to +0.011). The saved model and the website still use the original. (3) "Adds nothing
+measurable" was too strong. In weekly retrainings the full model led the market-only one in both weeks that played no part in
+choosing the settings, and one of those two gaps is clear on its own: the lift is small, probably not zero. All of this is
+exploratory, because the test weeks were looked at more than once; new data is needed to confirm it.
+
 ## Calibration (test)
 Platt scaling on validation: ECE 0.0015 (isotonic 0.0015), Brier 0.01573 vs 0.01591 for the base rate alone. Predicted vs observed:
 below 5%, within a few tenths of a point (e.g. 1.5% vs 1.4%, 3.0% vs 2.9%); above, B is over-confident (6.2% vs 5.1%, 11.9% vs 7.7%,

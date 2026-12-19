@@ -30,7 +30,7 @@ packages = ["src/undercurrent"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["web", "scripts", "research"]
+extend-exclude = ["web", "scripts", "research", "notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
@@ -43,4 +43,9 @@ dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+]
+notebook = [
+    "jupyterlab>=4.7.0",
+    "matplotlib>=3.11.2",
+    "pandas>=3.1.2",
 ]
