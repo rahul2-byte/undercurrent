@@ -1,6 +1,7 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
 `score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `explain-rules`,
-`explain-moves`, `eval-explainer`), the live ones (`replay`, `eval-live`) and `serve`.
+`explain-moves`, `eval-explainer`), the live ones (`replay`, `eval-live`, `chain-check`,
+`chain-tail`) and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -72,6 +73,13 @@ def main(argv: list[str] | None = None) -> None:
     em.add_argument("--collect", metavar="BATCH_ID", default=None,
                     help="fetch the results of a finished batch started earlier")
     sub.add_parser("eval-explainer", help="rescore explainer_eval.json (incl. hand labels)")
+    cc = sub.add_parser("chain-check", help="compare decoded Polygon logs with the dataset; "
+                        "writes derived/eval/chain_eval.json")
+    cc.add_argument("--ranges", type=int, default=36, help="random 100-block ranges")
+    ct = sub.add_parser("chain-tail", help="follow the chain for a while and print what was seen")
+    ct.add_argument("--minutes", type=float, default=15)
+    ct.add_argument("--resume", action="store_true",
+                    help="continue after the last --resume run instead of from now")
     rp = sub.add_parser("replay", help="run the live engine on past trades from the warehouse; "
                                        "writes data/live/<name>/")
     rp.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-08")
@@ -168,6 +176,18 @@ def main(argv: list[str] | None = None) -> None:
         from undercurrent.explain.llm import cli_explain_moves
 
         raise SystemExit(cli_explain_moves(args.limit, args.batch, args.dry_run, args.collect))
+    elif args.command == "chain-check":
+        import json
+
+        from undercurrent.live.source import chain_check
+
+        print(json.dumps(chain_check(n_ranges=args.ranges), indent=2))
+    elif args.command == "chain-tail":
+        import json
+
+        from undercurrent.live.source import chain_tail
+
+        print(json.dumps(chain_tail(args.minutes, resume=args.resume), indent=2))
     elif args.command == "replay":
         import json
 

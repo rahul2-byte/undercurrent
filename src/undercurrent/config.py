@@ -105,11 +105,6 @@ def wallet_wash_path() -> Path:
     return derived_dir() / "wallet_wash.parquet"
 
 
-def live_dir() -> Path:
-    """Output of the live engine (trades, alerts, health), one folder per run."""
-    return data_dir() / "live"
-
-
 def live_eval_path() -> Path:
     return derived_dir() / "eval" / "live_eval.json"
 
@@ -131,3 +126,15 @@ def news_cache_dir() -> Path:
 
 def explainer_eval_path() -> Path:
     return derived_dir() / "eval" / "explainer_eval.json"
+
+
+# --- Live layer -----------------------------------------------------------------
+
+
+def live_dir() -> Path:
+    """Everything the live layer writes, apart from the warehouse (docs/decisions/0011)."""
+    return data_dir() / "live"
+
+
+def chain_eval_path() -> Path:
+    return derived_dir() / "eval" / "chain_eval.json"
