@@ -91,14 +91,15 @@ class Orders:
 
 def _trailing_size_stats(
     ts: np.ndarray, usd: np.ndarray, n_window: int = WINDOW_ORDERS,
-    seconds: int = WINDOW_SECONDS, block: int = 8192,
+    seconds: int = WINDOW_SECONDS, block: int = 8192, first: int = 0,
 ) -> dict[str, np.ndarray]:
     """For each order: median, p99 and percentile rank of its USD among the *prior* orders of the
     market (the last `n_window`, at most `seconds` old).
 
     Window of order i = orders i-n_window .. i-1. `sliding_window_view` over the array padded in
     front with NaN gives exactly that, so order i itself and everything after it never enter.
-    Blocks of rows keep the (rows x window) matrix small.
+    Blocks of rows keep the (rows x window) matrix small. Only orders from index `first` on are
+    computed (the others stay NaN); the live engine needs the newest ones only.
     """
     n = len(usd)
     med = np.full(n, np.nan)
@@ -111,7 +112,7 @@ def _trailing_size_stats(
     pad_ts = np.concatenate([np.full(n_window, np.iinfo(np.int64).min // 2, np.int64), ts])
     win_usd = sliding_window_view(pad_usd, n_window)  # row i: orders i-n_window .. i-1
     win_ts = sliding_window_view(pad_ts, n_window)
-    for a in range(0, n, block):
+    for a in range(first, n, block):
         b = min(a + block, n)
         ok = win_ts[a:b] >= (ts[a:b, None] - seconds)
         vals = np.where(ok, win_usd[a:b], np.float32(np.nan))
@@ -134,11 +135,13 @@ def _trailing_size_stats(
     return {"median": med, "p99": p99, "pct": pct, "count": cnt}
 
 
-def market_features(o: Orders) -> dict[str, np.ndarray]:
+def market_features(o: Orders, first: int = 0) -> dict[str, np.ndarray]:
     """Size, execution, market-state and odds features of every order of one market.
 
     Returns float64 arrays keyed by name (the model features plus a few raw helper columns used
     for the baselines and the reasons). Every value of order i depends on orders <= i only.
+    With `first` > 0 the size-rank features of earlier orders are left NaN (they are the costly
+    part); everything from `first` on is the same as in a full run.
     """
     n = len(o)
     idx = np.arange(n)
@@ -150,7 +153,7 @@ def market_features(o: Orders) -> dict[str, np.ndarray]:
     out: dict[str, np.ndarray] = {}
 
     # --- size ---------------------------------------------------------------------------------
-    st = _trailing_size_stats(ts, usd)
+    st = _trailing_size_stats(ts, usd, first=first)
     warm = idx >= MIN_HISTORY
     ok = warm & (st["count"] >= MIN_HISTORY) & (st["median"] > 0)
     out["log_usd"] = np.log1p(usd)

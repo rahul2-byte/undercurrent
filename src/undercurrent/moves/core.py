@@ -211,19 +211,29 @@ class Candidates:
         return Candidates(e, e, np.array([], dtype=float), e)
 
 
+def horizon_changes(
+    s: MinuteSeries, h: int, prm: MoveParams
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For one horizon: (ok, logit change, need) per minute. `need` is every condition of a
+    candidate except the z-score, so it is a cheap necessary test (the live engine screens with
+    it before it pays for the 3-day volatility scale)."""
+    j, ok = lookback(s, h, prm.max_gap_min)
+    jj = np.maximum(j, 0)
+    dl = s.L - s.L[jj]
+    dp = s.p - s.p[jj]
+    idx = np.arange(len(s.mm))
+    vol = s.cum_usd[idx + 1] - s.cum_usd[jj + 1]
+    ntr = s.cum_n[idx + 1] - s.cum_n[jj + 1]
+    need = ok & (np.abs(dp) >= prm.min_pp / 100) & (vol >= prm.min_horizon_usd) \
+        & (ntr >= prm.min_horizon_trades)
+    return ok, dl, need
+
+
 def find_candidates(s: MinuteSeries, prm: MoveParams) -> Candidates:
     """Step 2: |z| >= z_min, |change| >= min_pp, and enough USD/trades inside the horizon."""
     parts = []
     for h in prm.horizons_min:
-        j, ok = lookback(s, h, prm.max_gap_min)
-        jj = np.maximum(j, 0)
-        dl = s.L - s.L[jj]
-        dp = s.p - s.p[jj]
-        idx = np.arange(len(s.mm))
-        vol = s.cum_usd[idx + 1] - s.cum_usd[jj + 1]
-        ntr = s.cum_n[idx + 1] - s.cum_n[jj + 1]
-        need = ok & (np.abs(dp) >= prm.min_pp / 100) & (vol >= prm.min_horizon_usd) \
-            & (ntr >= prm.min_horizon_trades)
+        ok, dl, need = horizon_changes(s, h, prm)
         sig = robust_sigma(s, dl, ok, need, h, prm)
         with np.errstate(invalid="ignore"):
             z = dl / sig
@@ -443,6 +453,9 @@ def detect(
             "end_idx": end_idx,
             "end_ts": end_ts,
             "cand_start_ts": int(c_start[first]) * 60,  # minute-level estimate (no trades used)
+            # the span covered by the group's candidates; later data can only widen it
+            "group_start_ts": S * 60,
+            "group_end_ts": (Ec + 1) * 60,
             "start_method": method,
             "p_before": p_before,
             "p_end": p_end,

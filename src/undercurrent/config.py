@@ -105,6 +105,15 @@ def wallet_wash_path() -> Path:
     return derived_dir() / "wallet_wash.parquet"
 
 
+def live_dir() -> Path:
+    """Output of the live engine (trades, alerts, health), one folder per run."""
+    return data_dir() / "live"
+
+
+def live_eval_path() -> Path:
+    return derived_dir() / "eval" / "live_eval.json"
+
+
 # --- Move explainer -------------------------------------------------------------
 # Universe: every `information` move plus the largest `reverted` moves, up to this many.
 EXPLAIN_MAX_REVERTED = 1500

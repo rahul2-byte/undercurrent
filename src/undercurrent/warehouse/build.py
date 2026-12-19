@@ -29,7 +29,14 @@ from undercurrent import config
 # ET"). Checking the question catches every horizon; the URL slug pattern ("btc-updown-5m-...")
 # is not used because hourly markets use a different slug and a few unrelated events share it.
 # Measured effect: docs/decisions/0003-focus-markets.md. `m` is the raw markets table.
-SHORT_HORIZON_SQL = "coalesce(m.question ILIKE '%up or down%', false)"
+# `is_short_horizon` is the same rule for code that has no database (the live engine).
+SHORT_HORIZON_MARK = "up or down"
+SHORT_HORIZON_SQL = f"coalesce(m.question ILIKE '%{SHORT_HORIZON_MARK}%', false)"
+
+
+def is_short_horizon(question: str | None) -> bool:
+    return SHORT_HORIZON_MARK in (question or "").lower()
+
 
 # --- Disk guards (enforced in code; the first full build once filled the disk) -----------
 MIN_FREE_GB = 25  # refuse to start with less free disk than this

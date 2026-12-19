@@ -1,6 +1,6 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
 `score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `explain-rules`,
-`explain-moves`, `eval-explainer`) and `serve`.
+`explain-moves`, `eval-explainer`), the live ones (`replay`, `eval-live`) and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -72,6 +72,23 @@ def main(argv: list[str] | None = None) -> None:
     em.add_argument("--collect", metavar="BATCH_ID", default=None,
                     help="fetch the results of a finished batch started earlier")
     sub.add_parser("eval-explainer", help="rescore explainer_eval.json (incl. hand labels)")
+    rp = sub.add_parser("replay", help="run the live engine on past trades from the warehouse; "
+                                       "writes data/live/<name>/")
+    rp.add_argument("--from", dest="start", required=True, help="UTC, e.g. 2026-12-08")
+    rp.add_argument("--to", dest="end", required=True, help="UTC, exclusive, e.g. 2026-12-12")
+    rp.add_argument("--speed", default="max", help="max (default), or a multiple of real time")
+    rp.add_argument("--name", default="replay-demo", help="run folder under data/live/")
+    rp.add_argument("--fresh", action="store_true",
+                    help="delete the run's output and start over (default: resume it)")
+    rp.add_argument("--metadata", default="chain", choices=("chain", "warehouse"),
+                    help="chain (default): market end dates are unknown, as on the live chain; "
+                         "warehouse: use them, to compare with the batch job")
+    ev = sub.add_parser("eval-live", help="replay checks: parity with the batch jobs, alert "
+                                          "statistics, speed, later trades, crash recovery")
+    ev.add_argument("--from", dest="start", default="2026-12-08")
+    ev.add_argument("--to", dest="end", default="2026-12-12")
+    ev.add_argument("--only", default=None,
+                    help="comma-separated steps: run,parity,stats,speed,later,crash")
     serve = sub.add_parser("serve", help="run the API on http://localhost:8000")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true", help="auto-restart on code changes")
@@ -151,6 +168,20 @@ def main(argv: list[str] | None = None) -> None:
         from undercurrent.explain.llm import cli_explain_moves
 
         raise SystemExit(cli_explain_moves(args.limit, args.batch, args.dry_run, args.collect))
+    elif args.command == "replay":
+        import json
+
+        from undercurrent.live.engine_run import parse_time, run_replay
+
+        speed = None if args.speed == "max" else float(args.speed.rstrip("x"))
+        summary = run_replay(parse_time(args.start), parse_time(args.end), args.name,
+                             speed=speed, fresh=args.fresh, metadata=args.metadata,
+                             log=lambda m: print(m, flush=True))
+        print(json.dumps(summary, indent=2))
+    elif args.command == "eval-live":
+        from undercurrent.live.engine_eval import eval_live
+
+        eval_live(args.start, args.end, only=args.only.split(",") if args.only else None)
     elif args.command == "serve":
         import uvicorn
 

@@ -139,10 +139,14 @@ MARKET_FEATURES = [
 HELPERS = ["size_ratio_p99", "slip_pp", "side_price", "mins_prev", "window_count"]
 
 
-def fetch_orders(con: duckdb.DuckDBPyConnection, pairs: list[dict]) -> dict[str, np.ndarray]:
+def fetch_orders(
+    con: duckdb.DuckDBPyConnection, pairs: list[dict], before_block: int | None = None
+) -> dict[str, np.ndarray]:
     """Taker orders of the given (market, window) pairs as numpy arrays, with column `k` = the
     pair's index. One order = fills of one taker in one block of one market with the same direction
-    on the YES scale. Sorted by (k, block, first log index)."""
+    on the YES scale. Sorted by (k, block, first log index). `before_block` leaves out later
+    blocks (the live engine's warm start must not see them)."""
+    where = "" if before_block is None else f"WHERE t.block_number < {int(before_block)}"
     con.register("chunk", pa.table({
         "k": pa.array(range(len(pairs)), pa.int32()),
         "market_id": pa.array([r["market_id"] for r in pairs]),
@@ -163,6 +167,7 @@ def fetch_orders(con: duckdb.DuckDBPyConnection, pairs: list[dict]) -> dict[str,
                  t.usd_amount, t.token_amount, t.yes_price, t.taker_direction,
                  {SQL_YES_DIR} AS ydir
           FROM chunk c JOIN trades_by_market t ON t.market_id = c.market_id AND t."window" = c.win
+          {where}
         ) GROUP BY k, block, taker, ydir
         ORDER BY k, block, first_log""").fetchnumpy()
     con.unregister("chunk")

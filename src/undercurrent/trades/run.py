@@ -84,6 +84,18 @@ def assemble_and_sample(args: tuple) -> dict:
     }
 
 
+def reason_inputs(col, wallet_known: np.ndarray) -> dict[str, np.ndarray]:
+    """The arrays `core.build_reasons` reads, from a column getter (float64). Shared with the
+    live engine, so both explain an order from exactly the same numbers."""
+    f = {name: col(name) for name in (
+        "size_pct", "share_24h", "n_fills", "slip_pp", "prior_orders", "age_s", "is_fresh",
+        "wallet_mkt_share", "side_price", "direction", "is_buy", "mins_prev", "align_1h",
+        "window_count", "usd")}
+    f["size_ratio"] = np.exp(col("size_rel"))
+    f["wallet_known"] = wallet_known
+    return f
+
+
 def score_chunk(args: tuple) -> dict:
     """Score every order of one chunk and write scored-<k>.parquet (all columns, for evaluation)."""
     k, work_dir, models_path = args
@@ -103,15 +115,8 @@ def score_chunk(args: tuple) -> dict:
     def col(name: str) -> np.ndarray:
         return t.column(name).to_numpy(zero_copy_only=False).astype(np.float64)
 
-    offsets, values = core.build_reasons({
-        "size_pct": col("size_pct"), "size_ratio": np.exp(col("size_rel")),
-        "share_24h": col("share_24h"), "n_fills": col("n_fills"), "slip_pp": col("slip_pp"),
-        "prior_orders": col("prior_orders"), "age_s": col("age_s"), "is_fresh": col("is_fresh"),
-        "wallet_mkt_share": col("wallet_mkt_share"), "side_price": col("side_price"),
-        "direction": col("direction"), "is_buy": col("is_buy"), "mins_prev": col("mins_prev"),
-        "align_1h": col("align_1h"), "window_count": col("window_count"), "usd": col("usd"),
-        "wallet_known": t.column("wallet_known").to_numpy(zero_copy_only=False),
-    })
+    offsets, values = core.build_reasons(
+        reason_inputs(col, t.column("wallet_known").to_numpy(zero_copy_only=False)))
     reasons = pa.ListArray.from_arrays(pa.array(offsets, pa.int32()), pa.array(values, pa.string()))
     for name, arr in (("score_a", score_a), ("raw_b", raw_b), ("prob_b", prob_b),
                       ("prob_b_iso", prob_iso),
