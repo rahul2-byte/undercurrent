@@ -24,13 +24,25 @@ function ReplayAndChain() {
     return n === null || !total ? "n/a" : fpct(n / total, 0);
   };
   return (
-    <Section id="live" title="6. Live detection" verdict="Same results as batch; alerts are often rewritten" tone="mixed" state={live} command="eval-live">
-      <p className="eval-text">
+    <Section
+      id="live"
+      area="6. Live detection"
+      title="Live, the detectors give the same results, but first guesses often change"
+      verdict={{ verdict: "Works as designed", mark: "full" }}
+      state={live}
+      command="eval-live"
+      intro={
+        <>
+      <p>
         <strong>What we tested.</strong> Four days of past trades ({fint(num(d, "speed.fills"))} fills) were fed to the live engine block by
         block and compared with the batch jobs on the same days. <strong>What we found.</strong> It finds the batch moves and order scores,
         and processes fills {fint(num(d, "speed.speed_margin_over_live"))} times faster than they arrive. A move alert is provisional: it
         is often moved to a later swing or withdrawn, and whether it held is unknown for 6 hours.
       </p>
+        </>
+      }
+      detail={
+        <>
       <ResultTable
         caption={`Live engine against the batch jobs, replay (generated ${fdate(str(d, "generated_at"))})`}
         cols={[{ h: "Check" }, { h: "Result", num: true }]}
@@ -72,6 +84,9 @@ function ReplayAndChain() {
       ) : (
         !chain.loading && <p className="state">Chain follower check not available. Run `uv run undercurrent chain-check`.</p>
       )}
+        </>
+      }
+      limits={
       <Limits
         doc="docs/methods/live.md"
         items={[
@@ -81,7 +96,8 @@ function ReplayAndChain() {
           "Unusual orders do not predict price moves, live or not.",
         ]}
       />
-    </Section>
+      }
+    />
   );
 }
 
@@ -99,19 +115,24 @@ function Drift() {
   return (
     <Section
       id="drift"
-      title="7. Drift"
-      verdict={drifted === true ? "Recent data differs from training" : drifted === false ? "Within normal variation" : "Not judged"}
-      tone={drifted === true ? "negative" : drifted === false ? "good" : "mixed"}
+      area="7. Drift"
+      title={drifted === true ? "Recent data no longer looks like the training data" : drifted === false ? "Recent data still looks like the training data" : "Has the data drifted?"}
+      verdict={{ verdict: drifted === true ? "Differs" : drifted === false ? "Normal variation" : "Not judged", mark: drifted === true ? "none" : drifted === false ? "full" : "half" }}
       state={state}
       command="check-drift"
-    >
-      <p className="eval-text">
+      intro={
+        <>
+      <p>
         <strong>What we tested.</strong> Run {str(d, "run") ?? "n/a"} ({str(d, "source") ?? "n/a"}, {day("recent.from_ts")} to{" "}
         {day("recent.to_ts")}, {fint(num(d, "recent.orders"))} sampled orders) against the training period, measure by measure (PSI, the
         population stability index: 0 means the same distribution). <strong>Result.</strong> {fint(num(d, "verdict.flagged"))} of{" "}
         {fint(num(d, "verdict.metrics_checked"))} measures are above their threshold; a normal window of the same length had at most{" "}
         {fint(num(d, "verdict.normal_max"))}. {str(d, "rule")}
       </p>
+        </>
+      }
+      detail={
+        <>
       <ResultTable
         caption={`The measures furthest above or closest to their threshold (generated ${fdate(str(d, "generated_at"))})`}
         cols={[{ h: "Measure" }, { h: "Value", num: true }, { h: "Threshold", num: true }, { h: "Flagged" }]}
@@ -127,8 +148,12 @@ function Drift() {
         cols={[{ h: "Category" }, { h: "Training", num: true }, { h: "Recent", num: true }]}
         rows={(list(d, "market_mix") as Json[]).map((m) => [str(m, "category") ?? "n/a", fpct(num(m, "reference")), fpct(num(m, "recent"))])}
       />
+        </>
+      }
+      limits={
       <Limits doc="docs/methods/live.md" items={list(d, "limits") as string[]} />
-    </Section>
+      }
+    />
   );
 }
 

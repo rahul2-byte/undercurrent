@@ -1,6 +1,8 @@
-import { DotIntervalChart, Figure, GroupedColumns } from "./charts";
+import { DotIntervalChart, Figure, StepLines } from "./charts";
 import { fci, fdate, fpct, fpp, frate, fint, num, pair, at, str } from "./evalutil";
+import type { Finding } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
+import Term from "../Term";
 import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
@@ -10,7 +12,7 @@ function perDay(d: Json | null, path: string, daysPath: string): number | null {
   return a === null || b === null || b === 0 ? null : a / b;
 }
 
-export default function MovesSection({ state }: { state: ApiState<Json> }) {
+export default function MovesSection({ state, finding }: { state: ApiState<Json>; finding: Finding }) {
   const d = state.data;
   const buckets = Object.keys((at(d, "injection.recall_by_logit_size") as object) ?? {});
   const rec = (b: string, who: "ours" | "baseline", k: "recall" | "ci95") =>
@@ -80,14 +82,14 @@ export default function MovesSection({ state }: { state: ApiState<Json> }) {
 
   const recallSeries = [
     {
-      name: "Detector",
+      name: "Our detector",
       tone: "ours" as const,
       values: buckets.map((b) => rec(b, "ours", "recall") as number | null),
       lo: buckets.map((b) => (rec(b, "ours", "ci95") as [number, number] | null)?.[0] ?? null),
       hi: buckets.map((b) => (rec(b, "ours", "ci95") as [number, number] | null)?.[1] ?? null),
     },
     {
-      name: "Baseline: 10 points in 30 min",
+      name: "Simple rule",
       tone: "base" as const,
       values: buckets.map((b) => rec(b, "baseline", "recall") as number | null),
       lo: buckets.map((b) => (rec(b, "baseline", "ci95") as [number, number] | null)?.[0] ?? null),
@@ -98,12 +100,44 @@ export default function MovesSection({ state }: { state: ApiState<Json> }) {
   return (
     <Section
       id="moves"
-      title="1. Price moves"
-      verdict="Fewer false alarms, same recall"
-      tone="mixed"
+      area="1. Price moves"
+      finding={finding}
       state={state}
       command="detect-moves"
-    >
+      figures={
+        <>
+          <Figure caption="It finds more small jumps; the simple rule finds more mid-sized ones" sub={<>Share of planted jumps found, by size in <Term k="logit">log-odds</Term>. Lines are 95% intervals.</>}>
+            <StepLines
+              title="Share of planted jumps found, by size, for the detector and the simple rule"
+              desc={`By jump size: ${buckets.map((b) => `${b}: detector ${fpct(rec(b, "ours", "recall") as number | null)}, simple rule ${fpct(rec(b, "baseline", "recall") as number | null)}`).join("; ")}.`}
+              categories={buckets}
+              series={recallSeries}
+              xLabel="Size of the planted jump (0.4 is about 10 points near 50¢)"
+              yLabel="Share found"
+              fmt={(x) => `${Math.round(x * 100)}%`}
+              yMax={1}
+            />
+          </Figure>
+          <Figure caption="Lasting moves point the right way more often than chance" sub="Share of moves toward the side that finally won. A sanity check, not evidence that anyone knew anything.">
+            <DotIntervalChart
+              title="Share of moves pointing toward the eventual winner"
+              desc="Lasting moves against random windows in the same markets and against moves found by the simple rule."
+              rows={[
+                { label: "Our lasting moves", value: num(d, `${dir}.ours_information.observed`), lo: pair(d, `${dir}.ours_information.ci95_by_market`)?.[0], hi: pair(d, `${dir}.ours_information.ci95_by_market`)?.[1] },
+                { label: "Random moments", value: num(d, `${dir}.ours_information.placebo.share`), lo: pair(d, `${dir}.ours_information.placebo.ci95_by_market`)?.[0], hi: pair(d, `${dir}.ours_information.placebo.ci95_by_market`)?.[1], tone: "base" },
+                { label: "Simple rule, all moves", value: num(d, `${dir}.baseline_all.observed`), lo: pair(d, `${dir}.baseline_all.ci95_by_market`)?.[0], hi: pair(d, `${dir}.baseline_all.ci95_by_market`)?.[1], tone: "base" },
+              ]}
+              xLabel="Share of moves toward the eventual winner"
+              fmt={(x) => `${Math.round(x * 100)}%`}
+              ref={{ value: 0.5, label: "coin flip" }}
+              xMin={0.4}
+              xMax={0.8}
+            />
+          </Figure>
+        </>
+      }
+      detail={
+        <>
       <p className="eval-text">
         <strong>What we tested.</strong> There are no labelled moves, so we injected {fint(num(d, "injection.n_injections"))} jumps of
         known size into real price series and asked how many the detector finds, how exactly it dates them, and how often it fires
@@ -121,55 +155,13 @@ export default function MovesSection({ state }: { state: ApiState<Json> }) {
         cols={[{ h: "Measure" }, { h: "Detector", num: true }, { h: "Baseline", num: true }]}
         rows={rows}
       />
-      <div className="eval-figs">
-        <Figure caption="Recall by injected jump size">
-          <GroupedColumns
-            title="Recall of injected jumps by size, detector and baseline"
-            desc={`Recall by injected jump size in logit units. ${buckets.map((b) => `${b}: detector ${fpct(rec(b, "ours", "recall") as number | null)}, baseline ${fpct(rec(b, "baseline", "recall") as number | null)}`).join("; ")}.`}
-            categories={buckets}
-            series={recallSeries}
-            xLabel="Injected jump size (logit units; 0.4 is about 10 points near 50%)"
-            yLabel="Share of jumps found"
-            fmt={(x) => `${Math.round(x * 100)}%`}
-            yMax={1}
-          />
-        </Figure>
-        <Figure caption="False alarms on data with no jumps">
-          <GroupedColumns
-            title="False alarms per market-day"
-            desc={`Alarms per market-day. Real data: detector ${frate(num(d, "alarm_rates.real.ours_per_market_day"))}, baseline ${frate(num(d, "alarm_rates.real.baseline_per_market_day"))}. No-jump null: detector ${frate(num(d, "alarm_rates.null.ours_per_market_day"))}, information-only ${frate(nullInfo)}, baseline ${frate(num(d, "alarm_rates.null.baseline_per_market_day"))}.`}
-            categories={["Real data (includes real news)", "No-jump null"]}
-            series={[
-              { name: "Detector, information", tone: "ours", values: [realInfo, nullInfo] },
-              { name: "Detector, all kinds", tone: "dim", values: [num(d, "alarm_rates.real.ours_per_market_day"), num(d, "alarm_rates.null.ours_per_market_day")] },
-              { name: "Baseline", tone: "base", values: [num(d, "alarm_rates.real.baseline_per_market_day"), num(d, "alarm_rates.null.baseline_per_market_day")] },
-            ]}
-            xLabel="Series tested"
-            yLabel="Alarms per market-day (lower is better)"
-            fmt={(x) => x.toFixed(2)}
-          />
-        </Figure>
-        <Figure caption="Share of moves pointing toward the eventual winner">
-          <DotIntervalChart
-            title="Resolution-direction check"
-            desc="Share of moves that point toward the market's eventual winner, with the random-window placebo for comparison."
-            rows={[
-              { label: "Detector, information moves", value: num(d, `${dir}.ours_information.observed`), lo: pair(d, `${dir}.ours_information.ci95_by_market`)?.[0], hi: pair(d, `${dir}.ours_information.ci95_by_market`)?.[1] },
-              { label: "Random windows (placebo)", value: num(d, `${dir}.ours_information.placebo.share`), lo: pair(d, `${dir}.ours_information.placebo.ci95_by_market`)?.[0], hi: pair(d, `${dir}.ours_information.placebo.ci95_by_market`)?.[1], tone: "base" },
-              { label: "Baseline, all moves", value: num(d, `${dir}.baseline_all.observed`), lo: pair(d, `${dir}.baseline_all.ci95_by_market`)?.[0], hi: pair(d, `${dir}.baseline_all.ci95_by_market`)?.[1], tone: "base" },
-            ]}
-            xLabel="Share of moves toward the eventual winner (50% = coin flip)"
-            fmt={(x) => `${Math.round(x * 100)}%`}
-            ref={{ value: 0.5, label: "coin flip" }}
-            xMin={0.4}
-            xMax={0.8}
-          />
-        </Figure>
-      </div>
       <p className="muted eval-note">
         Intervals resample markets, not moves. Recall intervals treat injections as independent, so read them as somewhat optimistic.
         {` Injections cover ${fint(num(d, "injection.n_markets_with_injections"))} markets.`}
       </p>
+        </>
+      }
+      limits={
       <Limits
         doc="docs/methods/moves.md"
         items={[
@@ -181,6 +173,7 @@ export default function MovesSection({ state }: { state: ApiState<Json> }) {
           "Part of the direction check is late-market behaviour: the excess shrinks for moves far from resolution.",
         ]}
       />
-    </Section>
+      }
+    />
   );
 }

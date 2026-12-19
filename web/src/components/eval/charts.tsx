@@ -1,48 +1,96 @@
-// Small accessible SVG charts for the Evaluation page. No chart library: each chart is a few
-// dozen lines, takes plain rows, and copes with missing values (a null value draws no mark and
-// the row says "n/a"). Palette: teal for our model, grey for baselines, amber for unusual /
-// warning marks. Every chart has a title, a description (screen readers and tooltips) and axis labels.
+// Small accessible SVG charts in black and white. No chart library: each chart is a few dozen
+// lines, takes plain rows, and copes with missing values (a null draws no mark and says "n/a").
+//
+// One visual code for the whole site, because without colour the mark itself must carry meaning:
+//   solid  = what this project built
+//   hollow = the simple alternative it is compared with
+//   grey   = a variant of ours (an ablation, a stricter or looser setting)
+//   hatch  = look-alikes and wash-like volume: things to be careful about
+//
+// Charts are drawn at their real pixel width (measured), not scaled, so text stays readable on a
+// phone. Hovering or focusing a mark shows its exact value; tables below hold every number.
 
-import { useId } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NA } from "./evalutil";
 
-export type Tone = "ours" | "base" | "dim" | "amber";
+export type Tone = "ours" | "base" | "dim" | "hatch";
 
-const FILL: Record<Tone, string> = {
-  ours: "#4db6ac",
-  base: "#6f7b86",
-  dim: "#2d6e68",
-  amber: "#e0a63c",
-};
-const GRID = "#232b32";
-const AXIS = "#2f3943";
-const TEXT = "#8e9aa5";
-const INK = "#d9dfe4";
-const FONT = '"IBM Plex Mono", ui-monospace, monospace';
-
-const W = 560;
-
-interface FrameProps {
-  title: string;
-  desc: string;
-  height: number;
-  children: React.ReactNode;
+/** Fill and outline for a mark of each tone. */
+function paint(tone: Tone, hatchId: string) {
+  if (tone === "ours") return { fill: "var(--text)", stroke: "var(--text)" };
+  if (tone === "base") return { fill: "var(--bg)", stroke: "var(--muted)" };
+  if (tone === "dim") return { fill: "var(--faint)", stroke: "var(--faint)" };
+  return { fill: `url(#${hatchId})`, stroke: "var(--text)" };
 }
 
-function Frame({ title, desc, height, children }: FrameProps) {
+interface Tip {
+  text: string;
+  x: number;
+  y: number;
+}
+
+/** Measured width, the hatch pattern, and one tooltip fed by any mark with a data-tip attribute. */
+export function Frame({ title, desc, height, children }: { title: string; desc: string; height: (w: number) => number; children: (w: number, hatch: string) => ReactNode }) {
   const id = useId();
+  const hatch = `hatch-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const host = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  const [tip, setTip] = useState<Tip | null>(null);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const show = useCallback((target: EventTarget) => {
+    const mark = target instanceof Element ? target.closest("[data-tip]") : null;
+    const box = host.current?.getBoundingClientRect();
+    if (!mark || !box) return setTip(null);
+    const r = mark.getBoundingClientRect();
+    const half = Math.min(130, box.width / 2);
+    setTip({
+      text: mark.getAttribute("data-tip") ?? "",
+      x: Math.max(half, Math.min(r.left + r.width / 2 - box.left, box.width - half)),
+      y: r.top - box.top,
+    });
+  }, []);
+
+  // One tab stop per chart; the arrow keys then walk through its marks, showing what a hover shows.
+  const at = useRef(-1);
+  const step = (e: KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const marks = host.current?.querySelectorAll("[data-tip]");
+    if (!d || !marks?.length) return;
+    e.preventDefault();
+    at.current = at.current < 0 ? (d > 0 ? 0 : marks.length - 1) : (at.current + d + marks.length) % marks.length;
+    show(marks[at.current]);
+  };
+
+  const h = w ? height(w) : 0;
   return (
-    <svg
-      className="eval-svg"
-      viewBox={`0 0 ${W} ${height}`}
-      role="img"
-      aria-labelledby={`${id}-t ${id}-d`}
-      preserveAspectRatio="xMidYMid meet"
-    >
-      <title id={`${id}-t`}>{title}</title>
-      <desc id={`${id}-d`}>{desc}</desc>
-      {children}
-    </svg>
+    <div ref={host} className="plot" onPointerOver={(e) => show(e.target)} onPointerLeave={() => setTip(null)} tabIndex={0} role="group" aria-label={`${title}. Left and right arrow keys step through the values.`} onKeyDown={step} onBlur={() => { at.current = -1; setTip(null); }}>
+      {w > 0 && (
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-labelledby={`${id}-t ${id}-d`}>
+          <title id={`${id}-t`}>{title}</title>
+          <desc id={`${id}-d`}>{desc}</desc>
+          <defs>
+            <pattern id={hatch} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="5" height="5" fill="var(--bg)" />
+              <line x1="1" x2="1" y1="0" y2="5" stroke="var(--text)" strokeWidth="1.6" />
+            </pattern>
+          </defs>
+          {children(w, hatch)}
+        </svg>
+      )}
+      {tip && (
+        <div className="plot-tip" style={{ left: tip.x, top: tip.y }} role="status">
+          {tip.text}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -59,8 +107,13 @@ export function niceAxis(min: number, max: number, forceLo?: number, forceHi?: n
   return { lo, hi, ticks: out };
 }
 
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const ci = (lo: number | null | undefined, hi: number | null | undefined, fmt: (x: number) => string) =>
+  isNum(lo) && isNum(hi) ? ` (95% interval ${fmt(lo)} to ${fmt(hi)})` : "";
+
 // ---------------------------------------------------------------------------------------------
-// Dot-and-interval chart: one row per item, a dot at the value and a line for its 95% interval.
+// Dot-and-interval chart: one row per item, a dot at the value, a line for its 95% interval, and
+// the value printed at the right, so the chart can be read without hovering.
 
 export interface DotRow {
   label: string;
@@ -85,201 +138,418 @@ interface DotProps {
 }
 
 export function DotIntervalChart({ title, desc, rows, xLabel, fmt, ref, allowNegative, xMax, xMin }: DotProps) {
-  const left = 196;
-  const right = 24;
-  const top = 12;
-  const rowH = 30;
-  const bottom = 46;
-  const h = top + rows.length * rowH + bottom;
-  const vals: number[] = [];
-  for (const r of rows) {
-    for (const v of [r.value, r.lo, r.hi]) if (typeof v === "number") vals.push(v);
-  }
-  if (ref && typeof ref.value === "number") vals.push(ref.value);
+  const vals = rows.flatMap((r) => [r.value, r.lo, r.hi]).filter(isNum);
+  if (ref && isNum(ref.value)) vals.push(ref.value);
   const dataMax = vals.length ? Math.max(...vals) : 1;
   const dataMin = vals.length ? Math.min(...vals) : 0;
-  const ax = niceAxis(allowNegative ? Math.min(dataMin, 0) : (xMin ?? 0), Math.max(dataMax, 1e-9), xMin ?? (allowNegative ? undefined : 0), xMax, 4);
-  const lo = ax.lo;
-  const hi = ax.hi;
-  const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
-  const tk = ax.ticks;
+  const top = ref ? 26 : 8;
+  const bottom = 44;
+  const narrow = (w: number) => w < 520;
+  const rowH = (w: number) => (narrow(w) ? 46 : 34);
   return (
-    <Frame title={title} desc={desc} height={h}>
-      {tk.map((t, i) => (
-        <g key={i}>
-          <line x1={x(t)} x2={x(t)} y1={top} y2={h - bottom} stroke={GRID} />
-          <text x={x(t)} y={h - bottom + 14} fill={TEXT} fontSize="11" fontFamily={FONT} textAnchor="middle">
-            {fmt(t)}
-          </text>
-        </g>
-      ))}
-      {lo < 0 && <line x1={x(0)} x2={x(0)} y1={top} y2={h - bottom} stroke={AXIS} strokeWidth="1.5" />}
-      {ref && typeof ref.value === "number" && (
-        <g>
-          <line x1={x(ref.value)} x2={x(ref.value)} y1={top} y2={h - bottom} stroke={TEXT} strokeDasharray="4 3" />
-          <text x={x(ref.value) + 4} y={top + 9} fill={TEXT} fontSize="10" fontFamily={FONT}>
-            {ref.label}
-          </text>
-        </g>
-      )}
-      {rows.map((r, i) => {
-        const y = top + i * rowH + rowH / 2;
-        const c = FILL[r.tone ?? "ours"];
-        const has = typeof r.value === "number";
-        return (
-          <g key={r.label}>
-            <text x={left - 10} y={y + 4} fill={INK} fontSize="12" fontFamily="IBM Plex Sans, sans-serif" textAnchor="end">
-              {r.label}
-            </text>
-            {has ? (
-              <>
-                {typeof r.lo === "number" && typeof r.hi === "number" && (
-                  <g stroke={c} strokeWidth="2">
-                    <line x1={x(r.lo)} x2={x(r.hi)} y1={y} y2={y} />
-                    <line x1={x(r.lo)} x2={x(r.lo)} y1={y - 4} y2={y + 4} />
-                    <line x1={x(r.hi)} x2={x(r.hi)} y1={y - 4} y2={y + 4} />
-                  </g>
-                )}
-                <circle cx={x(r.value as number)} cy={y} r="4.5" fill={c}>
-                  <title>
-                    {r.label}: {fmt(r.value as number)}
-                    {typeof r.lo === "number" && typeof r.hi === "number" ? ` (95% interval ${fmt(r.lo)} to ${fmt(r.hi)})` : ""}
-                  </title>
-                </circle>
-              </>
-            ) : (
-              <text x={left + 6} y={y + 4} fill={TEXT} fontSize="11" fontFamily={FONT}>
-                {NA}
-              </text>
-            )}
-          </g>
+    <Frame title={title} desc={desc} height={(w) => top + rows.length * rowH(w) + bottom}>
+      {(w, hatch) => {
+        const small = narrow(w);
+        const rh = rowH(w);
+        const longest = Math.max(...rows.map((r) => r.label.length), 1);
+        const left = small ? 4 : Math.min(260, longest * 6.9 + 18);
+        const right = 64;
+        const h = top + rows.length * rh + bottom;
+        const ax = niceAxis(
+          allowNegative ? Math.min(dataMin, 0) : (xMin ?? 0),
+          Math.max(dataMax, 1e-9),
+          xMin ?? (allowNegative ? undefined : 0),
+          xMax,
+          small ? 3 : 5,
         );
-      })}
-      <line x1={left} x2={W - right} y1={h - bottom} y2={h - bottom} stroke={AXIS} />
-      <text x={(left + W - right) / 2} y={h - 6} fill={TEXT} fontSize="11" textAnchor="middle" fontFamily="IBM Plex Sans, sans-serif">
-        {xLabel}
-      </text>
+        const x = (v: number) => left + ((v - ax.lo) / (ax.hi - ax.lo || 1)) * (w - left - right);
+        const refX = ref && isNum(ref.value) ? x(ref.value) : null;
+        return (
+          <>
+            {ax.ticks.map((t) => (
+              <g key={t}>
+                <line x1={x(t)} x2={x(t)} y1={top} y2={h - bottom} className="grid" />
+                <text x={x(t)} y={h - bottom + 16} className="tick" textAnchor={small && t === ax.lo ? "start" : "middle"}>
+                  {fmt(t)}
+                </text>
+              </g>
+            ))}
+            {ax.lo < 0 && <line x1={x(0)} x2={x(0)} y1={top} y2={h - bottom} className="axis" />}
+            {refX !== null && (
+              <g>
+                <line x1={refX} x2={refX} y1={top - 6} y2={h - bottom} className="refline" />
+                <text x={refX} y={top - 12} className="note" textAnchor={refX < w * 0.2 ? "start" : refX > w * 0.8 ? "end" : "middle"}>
+                  {ref!.label} {fmt(ref!.value as number)}
+                </text>
+              </g>
+            )}
+            {rows.map((r, i) => {
+              const y = top + i * rh + (small ? 31 : rh / 2);
+              const p = paint(r.tone ?? "ours", hatch);
+              const strong = (r.tone ?? "ours") === "ours";
+              return (
+                <g key={r.label} data-tip={isNum(r.value) ? `${r.label}: ${fmt(r.value)}${ci(r.lo, r.hi, fmt)}` : undefined}>
+                  <rect x={0} y={top + i * rh} width={w} height={rh} fill="transparent" />
+                  <text x={small ? left : left - 14} y={small ? y - 14 : y + 4} className={strong ? "row-label strong" : "row-label"} textAnchor={small ? "start" : "end"}>
+                    {r.label}
+                  </text>
+                  {isNum(r.value) ? (
+                    <>
+                      {isNum(r.lo) && isNum(r.hi) && <line x1={x(r.lo)} x2={x(r.hi)} y1={y} y2={y} stroke={p.stroke} strokeWidth="2" />}
+                      <circle cx={x(r.value)} cy={y} r="5.5" fill={p.fill} stroke={p.stroke} strokeWidth="1.75" />
+                      <text x={w} y={y + 4} className={strong ? "val strong" : "val"} textAnchor="end">
+                        {fmt(r.value)}
+                      </text>
+                    </>
+                  ) : (
+                    <text x={w} y={y + 4} className="val" textAnchor="end">
+                      {NA}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            <text x={small ? 0 : (left + w - right) / 2} y={h - 4} className="axis-label" textAnchor={small ? "start" : "middle"}>
+              {xLabel}
+            </text>
+          </>
+        );
+      }}
     </Frame>
   );
 }
 
 // ---------------------------------------------------------------------------------------------
-// Grouped columns: categories on x, up to three series per category, optional interval whiskers.
+// Two methods over ordered steps (jump size): ours solid, the alternative hollow and dashed,
+// with exact values on hover and in the table.
 
-export interface Series {
+export interface LineSeries {
   name: string;
-  tone: Tone;
+  tone: "ours" | "base";
   values: (number | null)[];
   lo?: (number | null)[];
   hi?: (number | null)[];
 }
 
-interface ColsProps {
+interface LinesProps {
   title: string;
   desc: string;
   categories: string[];
-  series: Series[];
+  series: LineSeries[];
   xLabel: string;
   yLabel: string;
   fmt: (x: number) => string;
   yMax?: number;
-  /** allow negative values (markouts) */
-  signed?: boolean;
 }
 
-export function GroupedColumns({ title, desc, categories, series, xLabel, yLabel, fmt, yMax, signed }: ColsProps) {
-  const left = 56;
-  const right = 12;
-  const top = 26;
-  const bottom = 56;
-  const h = 290;
-  const vals: number[] = [];
-  for (const s of series) {
-    for (const arr of [s.values, s.lo, s.hi]) for (const v of arr ?? []) if (typeof v === "number") vals.push(v);
-  }
-  const ay = niceAxis(signed ? Math.min(...vals, 0) : 0, Math.max(...vals, 1e-9), signed ? undefined : 0, yMax, 4);
-  const hiV = ay.hi;
-  const minV = ay.lo;
-  const y = (v: number) => top + (1 - (v - minV) / (hiV - minV || 1)) * (h - top - bottom);
-  const innerW = W - left - right;
-  const band = innerW / Math.max(categories.length, 1);
-  const barW = Math.min(34, (band * 0.8) / Math.max(series.length, 1));
-  const tk = ay.ticks;
+export function StepLines({ title, desc, categories, series, xLabel, yLabel, fmt, yMax }: LinesProps) {
+  const top = 34;
+  const bottom = 50;
+  const ay = niceAxis(0, Math.max(...series.flatMap((s) => s.values).filter(isNum), 1e-9), 0, yMax, 4);
   return (
-    <Frame title={title} desc={desc} height={h}>
-      {tk.map((t, i) => (
-        <g key={i}>
-          <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} stroke={GRID} />
-          <text x={left - 6} y={y(t) + 4} fill={TEXT} fontSize="11" fontFamily={FONT} textAnchor="end">
-            {fmt(t)}
-          </text>
-        </g>
-      ))}
-      <line x1={left} x2={W - right} y1={y(0)} y2={y(0)} stroke={AXIS} />
-      <text
-        transform={`translate(12 ${(top + h - bottom) / 2}) rotate(-90)`}
-        fill={TEXT}
-        fontSize="11"
-        textAnchor="middle"
-        fontFamily="IBM Plex Sans, sans-serif"
-      >
-        {yLabel}
-      </text>
-      {categories.map((cat, ci) => {
-        const cx = left + band * ci + band / 2;
+    <Frame title={title} desc={desc} height={(w) => (w < 520 ? 280 : 330)}>
+      {(w, hatch) => {
+        const h = w < 520 ? 280 : 330;
+        const left = 44;
+        const right = 20;
+        const band = (w - left - right) / Math.max(categories.length, 1);
+        const x = (i: number) => left + band * (i + 0.5);
+        const y = (v: number) => top + (1 - v / (ay.hi || 1)) * (h - top - bottom);
         return (
-          <g key={cat}>
-            {series.map((s, si) => {
-              const v = s.values[ci];
-              const bx = cx - (series.length * barW) / 2 + si * barW;
-              const lo = s.lo?.[ci];
-              const hi = s.hi?.[ci];
-              if (typeof v !== "number") {
-                return (
-                  <text key={s.name} x={bx + barW / 2} y={y(0) - 4} fill={TEXT} fontSize="9" fontFamily={FONT} textAnchor="middle">
-                    {NA}
-                  </text>
-                );
-              }
-              const y0 = y(0);
-              const y1 = y(v);
+          <>
+            {w >= 340 && (
+              <text x={0} y={12} className="axis-label">
+                {yLabel}
+              </text>
+            )}
+            {ay.ticks.map((t) => (
+              <g key={t}>
+                <line x1={left} x2={w - right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis" : "grid"} />
+                <text x={left - 8} y={y(t) + 4} className="tick" textAnchor="end">
+                  {fmt(t)}
+                </text>
+              </g>
+            ))}
+            {categories.map((c, i) => (
+              <text key={c} x={x(i)} y={h - bottom + 18} className="tick" textAnchor="middle">
+                {c}
+              </text>
+            ))}
+            <text x={(left + w - right) / 2} y={h - 6} className="axis-label" textAnchor="middle">
+              {xLabel}
+            </text>
+            {[...series].reverse().map((s) => {
+              const p = paint(s.tone, hatch);
+              const pts = s.values.map((v, i) => (isNum(v) ? `${x(i)},${y(v)}` : null)).filter(Boolean);
               return (
                 <g key={s.name}>
-                  <rect x={bx + 1} y={Math.min(y0, y1)} width={barW - 2} height={Math.max(Math.abs(y1 - y0), 1)} fill={FILL[s.tone]}>
-                    <title>
-                      {cat}, {s.name}: {fmt(v)}
-                      {typeof lo === "number" && typeof hi === "number" ? ` (95% interval ${fmt(lo)} to ${fmt(hi)})` : ""}
-                    </title>
-                  </rect>
-                  {typeof lo === "number" && typeof hi === "number" && (
-                    <g stroke={INK} strokeWidth="1.2">
-                      <line x1={bx + barW / 2} x2={bx + barW / 2} y1={y(lo)} y2={y(hi)} />
-                      <line x1={bx + barW / 2 - 3} x2={bx + barW / 2 + 3} y1={y(lo)} y2={y(lo)} />
-                      <line x1={bx + barW / 2 - 3} x2={bx + barW / 2 + 3} y1={y(hi)} y2={y(hi)} />
-                    </g>
+                  <polyline points={pts.join(" ")} fill="none" stroke={p.stroke} strokeWidth="2" strokeDasharray={s.tone === "base" ? "5 4" : undefined} strokeLinejoin="round" />
+                  {s.values.map((v, i) =>
+                    isNum(v) ? (
+                      <g key={i} data-tip={`${s.name}, ${categories[i]}: ${fmt(v)}${ci(s.lo?.[i], s.hi?.[i], fmt)}`}>
+                        <circle cx={x(i)} cy={y(v)} r="13" fill="transparent" />
+                        {isNum(s.lo?.[i]) && isNum(s.hi?.[i]) && (
+                          <line x1={x(i)} x2={x(i)} y1={y(s.lo![i] as number)} y2={y(s.hi![i] as number)} stroke={p.stroke} strokeWidth="2" />
+                        )}
+                        <circle cx={x(i)} cy={y(v)} r="5" fill={p.fill} stroke={p.stroke} strokeWidth="1.75" />
+                      </g>
+                    ) : null,
                   )}
                 </g>
               );
             })}
-            <text x={cx} y={h - bottom + 15} fill={TEXT} fontSize="11" fontFamily={FONT} textAnchor="middle">
-              {cat}
-            </text>
-          </g>
+            {/* The lines nearly meet at the right end, so they are named in a key above the plot. */}
+            {series.map((s, i) => {
+              const p = paint(s.tone, hatch);
+              const kx = w - right - (series.length - i) * 118;
+              return (
+                <g key={s.name}>
+                  <line x1={kx} x2={kx + 22} y1={8} y2={8} stroke={p.stroke} strokeWidth="2" strokeDasharray={s.tone === "base" ? "5 4" : undefined} />
+                  <circle cx={kx + 11} cy={8} r="4.5" fill={p.fill} stroke={p.stroke} strokeWidth="1.75" />
+                  <text x={kx + 29} y={12} className={s.tone === "ours" ? "note strong" : "note"}>
+                    {s.name}
+                  </text>
+                </g>
+              );
+            })}
+          </>
         );
-      })}
-      <text x={(left + W - right) / 2} y={h - bottom + 34} fill={TEXT} fontSize="11" textAnchor="middle" fontFamily="IBM Plex Sans, sans-serif">
-        {xLabel}
-      </text>
-      <g fontSize="11" fontFamily="IBM Plex Sans, sans-serif">
-        {series.map((s, i) => (
-          <g key={s.name} transform={`translate(${left + i * 150} 8)`}>
-            <rect width="10" height="10" y="-2" fill={FILL[s.tone]} />
-            <text x="15" y="8" fill={INK}>
-              {s.name}
+      }}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signed columns around zero, one series. The columns in `emphasis` are solid, the rest grey.
+
+interface ColsProps {
+  title: string;
+  desc: string;
+  categories: string[];
+  values: (number | null)[];
+  emphasis: number[];
+  xLabel: string;
+  yLabel: string;
+  fmt: (x: number) => string;
+  /** labels under the first and last column, e.g. "best in part 1" */
+  ends?: [string, string];
+}
+
+export function SignedColumns({ title, desc, categories, values, emphasis, xLabel, yLabel, fmt, ends }: ColsProps) {
+  const nums = values.filter(isNum);
+  const top = 34;
+  const bottom = ends ? 66 : 50;
+  const ay = niceAxis(Math.min(...nums, 0), Math.max(...nums, 0.05), undefined, undefined, 4);
+  return (
+    <Frame title={title} desc={desc} height={(w) => (w < 520 ? 280 : 330)}>
+      {(w, hatch) => {
+        const h = w < 520 ? 280 : 330;
+        const left = 44;
+        const right = 8;
+        const band = (w - left - right) / Math.max(categories.length, 1);
+        const bw = Math.min(26, band * 0.62);
+        const y = (v: number) => top + (1 - (v - ay.lo) / (ay.hi - ay.lo || 1)) * (h - top - bottom);
+        return (
+          <>
+            <text x={0} y={12} className="axis-label">
+              {yLabel}
             </text>
-          </g>
-        ))}
-      </g>
+            {ay.ticks.map((t) => (
+              <g key={t}>
+                <line x1={left} x2={w - right} y1={y(t)} y2={y(t)} className={t === 0 ? "axis strong" : "grid"} />
+                <text x={left - 8} y={y(t) + 4} className="tick" textAnchor="end">
+                  {fmt(t)}
+                </text>
+              </g>
+            ))}
+            {categories.map((c, i) => {
+              const v = values[i];
+              const cx = left + band * (i + 0.5);
+              const on = emphasis.includes(i);
+              const p = paint(on ? "ours" : "dim", hatch);
+              return (
+                <g key={c} data-tip={isNum(v) ? `${xLabel} ${c}: ${fmt(v)}` : undefined}>
+                  <rect x={cx - band / 2} y={top} width={band} height={h - top - bottom} fill="transparent" />
+                  {isNum(v) && <rect x={cx - bw / 2} y={Math.min(y(0), y(v))} width={bw} height={Math.max(Math.abs(y(v) - y(0)), 1.5)} fill={p.fill} rx="1.5" />}
+                  {isNum(v) && on && (
+                    <text x={cx} y={v >= 0 ? y(v) - 7 : y(v) + 16} className="val strong" textAnchor="middle">
+                      {fmt(v)}
+                    </text>
+                  )}
+                  <text x={cx} y={h - bottom + 18} className="tick" textAnchor="middle">
+                    {c}
+                  </text>
+                </g>
+              );
+            })}
+            {ends && (
+              <>
+                <text x={left} y={h - bottom + 36} className="note">
+                  {ends[0]}
+                </text>
+                <text x={w - right} y={h - bottom + 36} className="note" textAnchor="end">
+                  {ends[1]}
+                </text>
+              </>
+            )}
+            <text x={(left + w - right) / 2} y={h - 6} className="axis-label" textAnchor="middle">
+              {xLabel}
+            </text>
+          </>
+        );
+      }}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Horizontal bars with the value at the tip. For a few plain magnitudes on one scale.
+
+export interface BarRow {
+  label: string;
+  value: number | null;
+  tone?: Tone;
+  note?: string;
+}
+
+export function Bars({ title, desc, rows, fmt, max }: { title: string; desc: string; rows: BarRow[]; fmt: (x: number) => string; max?: number }) {
+  const top = Math.max(...rows.map((r) => r.value ?? 0), max ?? 0, 1e-9);
+  const rh = 50;
+  return (
+    <Frame title={title} desc={desc} height={() => rows.length * rh}>
+      {(w, hatch) => (
+        <>
+          {rows.map((r, i) => {
+            const p = paint(r.tone ?? "ours", hatch);
+            const full = w - 76;
+            const len = isNum(r.value) ? Math.max((r.value / top) * full, 2) : 0;
+            const y = i * rh;
+            return (
+              <g key={r.label} data-tip={isNum(r.value) ? `${r.label}: ${fmt(r.value)}${r.note ? ` (${r.note})` : ""}` : undefined}>
+                <rect x={0} y={y} width={w} height={rh} fill="transparent" />
+                <text x={0} y={y + 14} className={(r.tone ?? "ours") === "ours" ? "row-label strong" : "row-label"}>
+                  {r.label}
+                </text>
+                {isNum(r.value) && <rect x={0.75} y={y + 21} width={len} height={16} fill={p.fill} stroke={p.stroke} strokeWidth="1.5" />}
+                <text x={len + 10} y={y + 34} className="val strong">
+                  {isNum(r.value) ? fmt(r.value) : NA}
+                </text>
+              </g>
+            );
+          })}
+        </>
+      )}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Counting chart: one mark per thing ("false alarms in 100 market-days"), so a rate can be seen
+// instead of read. A fraction draws a partly filled last mark.
+
+export interface CountRow {
+  label: string;
+  value: number | null;
+  tone: Tone;
+  fmt?: string;
+}
+
+export function UnitRows({ title, desc, rows }: { title: string; desc: string; rows: CountRow[] }) {
+  const size = 9;
+  const step = 13;
+  const perRow = (w: number) => Math.max(10, Math.floor(w / step / 5) * 5);
+  const lines = (w: number, v: number | null) => Math.max(1, Math.ceil(Math.ceil(v ?? 0) / perRow(w)));
+  const blockH = (w: number, v: number | null) => 26 + lines(w, v) * step + 16;
+  return (
+    <Frame title={title} desc={desc} height={(w) => rows.reduce((a, r) => a + blockH(w, r.value), 0)}>
+      {(w, hatch) => {
+        let y = 0;
+        return rows.map((r) => {
+          const y0 = y;
+          y += blockH(w, r.value);
+          const p = paint(r.tone, hatch);
+          const v = r.value ?? 0;
+          const n = perRow(w);
+          return (
+            <g key={r.label}>
+              <text x={0} y={y0 + 14} className={r.tone === "ours" ? "row-label strong" : "row-label"}>
+                {r.label}
+                <tspan dx="8" className="val strong">
+                  {r.value === null ? NA : (r.fmt ?? String(Math.round(v)))}
+                </tspan>
+              </text>
+              {Array.from({ length: Math.ceil(v) }, (_, i) => {
+                const part = Math.min(1, v - i);
+                return (
+                  <rect
+                    key={i}
+                    x={(i % n) * step + 0.75}
+                    y={y0 + 26 + Math.floor(i / n) * step}
+                    width={Math.max(size * part, 1.5)}
+                    height={size}
+                    fill={p.fill}
+                    stroke={p.stroke}
+                    strokeWidth="1.25"
+                  />
+                );
+              })}
+            </g>
+          );
+        });
+      }}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// A hundred squares, one per percent. For "out of 100 moves, 9 have a matching headline".
+
+export interface Part {
+  label: string;
+  share: number | null;
+  tone: Tone;
+}
+
+export function Hundred({ title, desc, parts }: { title: string; desc: string; parts: Part[] }) {
+  // Largest-remainder rounding, so the squares always add up to 100.
+  const raw = parts.map((p) => (p.share ?? 0) * 100);
+  const whole = raw.map(Math.floor);
+  const order = raw.map((v, i) => [v - whole[i], i] as const).sort((a, b) => b[0] - a[0]);
+  const total = Math.round(raw.reduce((a, b) => a + b, 0));
+  for (let k = 0; whole.reduce((a, b) => a + b, 0) < total && k < order.length; k++) whole[order[k][1]]++;
+  const tones: number[] = whole.flatMap((n, i) => Array<number>(n).fill(i));
+  const cols = 20;
+  return (
+    <Frame title={title} desc={desc} height={(w) => (Math.min(w, 460) / cols) * 5 + parts.length * 24 + 14}>
+      {(w, hatch) => {
+        const step = Math.min(w, 460) / cols;
+        const gridH = step * 5;
+        return (
+          <>
+            {tones.map((t, i) => {
+              const p = paint(parts[t].tone, hatch);
+              return (
+                <rect key={i} x={(i % cols) * step + 1} y={Math.floor(i / cols) * step + 1} width={step - 4} height={step - 4} fill={p.fill} stroke={p.stroke} strokeWidth="1.25" data-tip={`${parts[t].label}: ${raw[t].toFixed(1)}%`} />
+              );
+            })}
+            {parts.map((part, i) => {
+              const p = paint(part.tone, hatch);
+              const y = gridH + 24 + i * 24;
+              return (
+                <g key={part.label}>
+                  <rect x={1} y={y - 11} width={12} height={12} fill={p.fill} stroke={p.stroke} strokeWidth="1.25" />
+                  <text x={22} y={y} className="row-label">
+                    {part.label}
+                    <tspan dx="8" className="val strong">
+                      {part.share === null ? NA : `${raw[i].toFixed(0)}%`}
+                    </tspan>
+                  </text>
+                </g>
+              );
+            })}
+          </>
+        );
+      }}
     </Frame>
   );
 }
@@ -293,82 +563,101 @@ export interface RelBin {
   n: number;
 }
 
-interface RelProps {
-  title: string;
-  desc: string;
-  bins: RelBin[];
-}
-
-export function ReliabilityChart({ title, desc, bins }: RelProps) {
-  const size = 300;
-  const left = 54;
-  const bottom = 46;
-  const top = 12;
-  const right = 20;
-  const h = top + size + bottom;
-  const w = W;
-  // Square plotting area: both axes use the same log scale, so equal pixel scales keep the
-  // perfect-calibration diagonal at 45 degrees.
-  const plotW = Math.min(size, w - left - right - 8);
+export function ReliabilityChart({ title, desc, bins }: { title: string; desc: string; bins: RelBin[] }) {
   const lo = Math.log10(1e-4);
   const hi = Math.log10(0.5);
-  const px = (v: number) => left + ((Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * plotW;
-  const py = (v: number) => top + (1 - (Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * size;
-  const tk = [0.0001, 0.001, 0.01, 0.1];
+  const ticks = [0.0001, 0.001, 0.01, 0.1];
   const lab = (v: number) => `${(v * 100).toFixed(v < 0.001 ? 2 : v < 0.01 ? 1 : 0)}%`;
   const maxN = bins.length ? Math.max(...bins.map((b) => b.n)) : 1;
+  const left = 52;
+  const top = 28;
+  const bottom = 46;
+  const plot = (w: number) => Math.min(w - left - 12, 340);
   return (
-    <Frame title={title} desc={desc} height={h}>
-      {tk.map((t) => (
-        <g key={t}>
-          <line x1={left} x2={left + plotW} y1={py(t)} y2={py(t)} stroke={GRID} />
-          <line x1={px(t)} x2={px(t)} y1={top} y2={top + size} stroke={GRID} />
-          <text x={left - 6} y={py(t) + 4} fill={TEXT} fontSize="11" fontFamily={FONT} textAnchor="end">
-            {lab(t)}
-          </text>
-          <text x={px(t)} y={top + size + 15} fill={TEXT} fontSize="11" fontFamily={FONT} textAnchor="middle">
-            {lab(t)}
-          </text>
-        </g>
-      ))}
-      <rect x={left} y={top} width={plotW} height={size} fill="none" stroke={AXIS} />
-      <line x1={px(1e-4)} y1={py(1e-4)} x2={px(0.5)} y2={py(0.5)} stroke={TEXT} strokeDasharray="4 3" />
-      <text x={px(0.0003)} y={py(0.02)} fill={TEXT} fontSize="10" fontFamily={FONT}>
-        dashed: perfect calibration
-      </text>
-      {bins.map((b, i) => (
-        <circle key={i} cx={px(b.pred)} cy={py(b.obs)} r={3 + 5 * Math.sqrt(b.n / maxN)} fill={FILL.ours} fillOpacity="0.85">
-          <title>
-            predicted {(b.pred * 100).toFixed(2)}%, observed {(b.obs * 100).toFixed(2)}%, {b.n.toLocaleString("en-US")} orders
-          </title>
-        </circle>
-      ))}
-      <text x={left + plotW / 2} y={h - 6} fill={TEXT} fontSize="11" textAnchor="middle" fontFamily="IBM Plex Sans, sans-serif">
-        Predicted probability (log scale)
-      </text>
-      <text
-        transform={`translate(12 ${top + size / 2}) rotate(-90)`}
-        fill={TEXT}
-        fontSize="11"
-        textAnchor="middle"
-        fontFamily="IBM Plex Sans, sans-serif"
-      >
-        Observed rate (log scale)
-      </text>
-      <text x={left + plotW - 4} y={top + size - 8} fill={TEXT} fontSize="10" textAnchor="end" fontFamily="IBM Plex Sans, sans-serif">
-        dot size = orders in bin
-      </text>
+    <Frame title={title} desc={desc} height={(w) => top + plot(w) + bottom}>
+      {(w) => {
+        // Both axes use the same log scale, so perfect calibration is a 45-degree line.
+        const s = plot(w);
+        const px = (v: number) => left + ((Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * s;
+        const py = (v: number) => top + (1 - (Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * s;
+        return (
+          <>
+            <text x={0} y={12} className="axis-label">
+              What happened (log scale)
+            </text>
+            {ticks.map((t) => (
+              <g key={t}>
+                <line x1={left} x2={left + s} y1={py(t)} y2={py(t)} className="grid" />
+                <line x1={px(t)} x2={px(t)} y1={top} y2={top + s} className="grid" />
+                <text x={left - 8} y={py(t) + 4} className="tick" textAnchor="end">
+                  {lab(t)}
+                </text>
+                <text x={px(t)} y={top + s + 16} className="tick" textAnchor={t === ticks[0] ? "start" : "middle"}>
+                  {lab(t)}
+                </text>
+              </g>
+            ))}
+            <line x1={px(1e-4)} y1={py(1e-4)} x2={px(0.5)} y2={py(0.5)} className="refline" />
+            <text x={px(0.0009)} y={py(0.12)} className="note">
+              dashed: prediction = outcome
+            </text>
+            {bins.map((b, i) => (
+              <circle
+                key={i}
+                cx={px(b.pred)}
+                cy={py(b.obs)}
+                r={3.5 + 5 * Math.sqrt(b.n / maxN)}
+                fill="var(--text)"
+                stroke="var(--bg)"
+                strokeWidth="2"
+                data-tip={`predicted ${(b.pred * 100).toFixed(2)}%, happened ${(b.obs * 100).toFixed(2)}%, ${b.n.toLocaleString("en-US")} orders`}
+              />
+            ))}
+            <text x={left + s / 2} y={top + s + 38} className="axis-label" textAnchor="middle">
+              What the model predicted (log scale)
+            </text>
+          </>
+        );
+      }}
     </Frame>
   );
 }
 
 // ---------------------------------------------------------------------------------------------
 
-export function Figure({ caption, children }: { caption: string; children: React.ReactNode }) {
+/** A numbered figure: the title states the result, `sub` says what is drawn, `note` the catch. */
+export function Figure({ n, caption, sub, note, children }: { n?: string; caption: ReactNode; sub?: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
-    <figure className="eval-fig">
-      <figcaption>{caption}</figcaption>
+    <figure className="fig">
+      <figcaption>
+        <span className="fig-title">
+          {n && <span className="fig-n">Figure {n}</span>}
+          {caption}
+        </span>
+        {sub && <span className="fig-sub">{sub}</span>}
+      </figcaption>
       {children}
+      {note && <p className="fig-note">{note}</p>}
     </figure>
+  );
+}
+
+/** The key to the visual code above. Shown once per page that has result charts. */
+export function MarkKey() {
+  return (
+    <ul className="mark-key" aria-label="What the marks mean">
+      <li>
+        <i className="mk ours" /> Our method
+      </li>
+      <li>
+        <i className="mk base" /> The simple alternative
+      </li>
+      <li>
+        <i className="mk dim" /> A variant of ours
+      </li>
+      <li>
+        <i className="mk hatch" /> Look-alikes and wash-like volume
+      </li>
+    </ul>
   );
 }

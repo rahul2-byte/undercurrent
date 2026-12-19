@@ -1,5 +1,6 @@
 import { DotIntervalChart, Figure, type DotRow } from "./charts";
 import { fci, fdate, fint, fpct, fx, list, num, pair, str } from "./evalutil";
+import type { Finding } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
 import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
@@ -12,7 +13,7 @@ function row(d: Json | null, label: string, path: string, tone: DotRow["tone"] =
   return { label, value: num(d, `${path}.rate`), lo: ci?.[0] ?? null, hi: ci?.[1] ?? null, tone };
 }
 
-export default function WashSection({ state }: { state: ApiState<Json> }) {
+export default function WashSection({ state, finding }: { state: ApiState<Json>; finding: Finding }) {
   const d = state.data;
   const R = "real_data.by_group";
   const groups = [
@@ -64,12 +65,50 @@ export default function WashSection({ state }: { state: ApiState<Json> }) {
   return (
     <Section
       id="wash"
-      title="4. Wash trading and linked wallets"
-      verdict="Useful with a known weak spot"
-      tone="mixed"
+      area="4. Wash-like volume"
+      finding={finding}
       state={state}
       command="detect-wash"
-    >
+      figures={
+        <>
+          <Figure caption="It finds most planted patterns, unless the legs are hours apart" sub="Share of planted wash patterns found. Higher is better.">
+            <DotIntervalChart
+              title="Share of planted wash patterns found"
+              desc="Recall on synthetic patterns planted in real markets, with 95% intervals."
+              rows={[
+                inj("Self-matched", "recall.self_matched"),
+                inj("Rings, 3 to 6 wallets", "recall.ring"),
+                inj("Round trips, all", "recall.pair_round_trip"),
+                inj("Slow round trips, 1 h window", "recall.pair_round_trip_slow_2_12h_1h_tier", "dim"),
+                inj("Slow round trips, 24 h window", "recall.pair_round_trip_slow_2_12h_24h_tier", "dim"),
+              ]}
+              xLabel="Share of planted patterns found"
+              fmt={(x) => `${Math.round(x * 100)}%`}
+              xMax={1}
+            />
+          </Figure>
+          <Figure
+            caption="Two market makers trading with each other can fool it"
+            sub="Share of planted look-alikes wrongly flagged. Lower is better."
+            note={<>When the timing between wallets is shuffled, the linked-wallet test still reports {fx(shiftRate === null ? null : shiftRate * 1e5, 1)} false links per 100,000 candidate pairs.</>}
+          >
+            <DotIntervalChart
+              title="Share of market-maker look-alikes wrongly flagged"
+              desc="False-positive rate on planted patterns that imitate legitimate market making, with 95% intervals."
+              rows={[
+                inj("Two market makers", "decoys_false_positive.decoy_mm_pair_inventory", "hatch"),
+                inj("Maker group and customers", "decoys_false_positive.decoy_mm_group_inventory", "hatch"),
+                inj("One maker, many customers", "decoys_false_positive.decoy_mm_intermediary", "hatch"),
+              ]}
+              xLabel="Share of look-alikes flagged"
+              fmt={(x) => `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)}%`}
+              xMax={0.15}
+            />
+          </Figure>
+        </>
+      }
+      detail={
+        <>
       <p className="eval-text">
         <strong>What we tested.</strong> Wash-like trading is volume where the same tokens pass back and forth between a few wallets so
         that nobody's risk changes. There are no labels, so we planted {fint(num(d, "injection.n_patterns"))} synthetic patterns (self-matched fills,
@@ -104,42 +143,9 @@ export default function WashSection({ state }: { state: ApiState<Json> }) {
         ]}
         rows={nullRows}
       />
-      <div className="eval-figs">
-        <Figure caption="Recall on planted patterns">
-          <DotIntervalChart
-            title="Share of planted wash patterns found"
-            desc="Recall of the wash detectors on synthetic patterns planted in real markets, with 95% intervals."
-            rows={[
-              inj("Self-matched fills", "recall.self_matched"),
-              inj("Rings (3 to 6 wallets)", "recall.ring"),
-              inj("Pair round trips, all", "recall.pair_round_trip"),
-              inj("Slow pairs, 1 h window", "recall.pair_round_trip_slow_2_12h_1h_tier", "dim"),
-              inj("Slow pairs, 24 h window", "recall.pair_round_trip_slow_2_12h_24h_tier", "dim"),
-            ]}
-            xLabel="Share of planted patterns found (higher is better)"
-            fmt={(x) => `${Math.round(x * 100)}%`}
-            xMax={1}
-          />
-        </Figure>
-        <Figure caption="False positives on market-maker look-alikes">
-          <DotIntervalChart
-            title="Share of market-maker decoys wrongly flagged"
-            desc="False-positive rate of the wash detectors on decoy patterns that are legitimate market making, with 95% intervals."
-            rows={[
-              inj("Two market makers", "decoys_false_positive.decoy_mm_pair_inventory", "amber"),
-              inj("Maker group + customers", "decoys_false_positive.decoy_mm_group_inventory", "amber"),
-              inj("Maker facing many customers", "decoys_false_positive.decoy_mm_intermediary", "amber"),
-            ]}
-            xLabel="Share of decoys flagged (lower is better)"
-            fmt={(x) => `${(x * 100).toFixed(0)}%`}
-            xMax={0.15}
-          />
-          <p className="muted eval-note">
-            Linked-wallet false-link rate under the stricter shift null:{" "}
-            {fx(shiftRate === null ? null : shiftRate * 1e5, 1)} per 100,000 candidate pairs (table above).
-          </p>
-        </Figure>
-      </div>
+        </>
+      }
+      limits={
       <Limits
         doc="docs/methods/wash.md"
         items={[
@@ -150,6 +156,7 @@ export default function WashSection({ state }: { state: ApiState<Json> }) {
           "Self-matched fills do not occur in this data; coordinated activity appears only as round trips, rings and links.",
         ]}
       />
-    </Section>
+      }
+    />
   );
 }

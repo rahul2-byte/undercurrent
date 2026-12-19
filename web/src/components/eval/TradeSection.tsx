@@ -1,21 +1,38 @@
 import { DotIntervalChart, Figure, ReliabilityChart, type RelBin, type Tone } from "./charts";
 import { fdate, fint, fmult, fpct, fx, list, num, str } from "./evalutil";
+import type { Finding } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
 import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
-const MODELS: { key: string; label: string; tone: Tone }[] = [
-  { key: "base_rate", label: "Base rate (no model)", tone: "base" },
-  { key: "big_trade_rule", label: "Big-trade rule", tone: "base" },
-  { key: "model_a", label: "Model A: Isolation Forest", tone: "amber" },
-  { key: "model_b", label: "Model B: boosted trees", tone: "ours" },
-  { key: "market_state_only", label: "Ablation: market-state only", tone: "dim" },
+const MODELS: { key: string; label: string }[] = [
+  { key: "base_rate", label: "Chance (base rate)" },
+  { key: "big_trade_rule", label: "Simple rule: big orders first" },
+  { key: "model_a", label: "Unusual score (Model A, Isolation Forest)" },
+  { key: "model_b", label: "Pre-move score (Model B, boosted trees)" },
+  { key: "market_state_only", label: "Market activity only (Model B without order or wallet)" },
 ];
 
-export default function TradeSection({ state }: { state: ApiState<Json> }) {
+// Model inputs in plain words. Solid marks describe the market, hollow ones the order or wallet.
+const FEATURES: Record<string, [label: string, market: boolean]> = {
+  log_orders_1h: ["Orders in the last hour", true],
+  side_price_logit: ["Price paid", true],
+  log_vol_24h: ["Volume in the last 24 h", true],
+  vol_1h: ["Price wobble in the last hour", true],
+  abs_chg_1h: ["Price change in the last hour", true],
+  log_usd: ["Size of the order", false],
+  wallet_mkt_share: ["Wallet's focus on this market", false],
+  log_prior_markets: ["Markets the wallet traded before", false],
+  size_rel: ["Size against typical orders", false],
+};
+const featureLabel = (k: string | null) => {
+  const f = k ? FEATURES[k] : undefined;
+  return { label: f?.[0] ?? k ?? "n/a", tone: (f?.[1] ? "ours" : "base") as Tone };
+};
+
+export default function TradeSection({ state, finding }: { state: ApiState<Json>; finding: Finding }) {
   const d = state.data;
   const m = (k: string, f: string) => `test.metrics.${k}.${f}`;
-  const base = num(d, "test.metrics.base_rate.pr_auc.value");
 
   const table: string[][] = MODELS.map((mo) => {
     const isBase = mo.key === "base_rate";
@@ -46,30 +63,39 @@ export default function TradeSection({ state }: { state: ApiState<Json> }) {
     .filter((b) => Number.isFinite(b.pred) && Number.isFinite(b.obs) && b.obs > 0);
 
   const imp = list(d, "test.permutation_importance").slice(0, 6).map((e) => ({
-    label: str(e, "feature") ?? "n/a",
+    ...featureLabel(str(e, "feature")),
     value: num(e, "pr_auc_drop"),
   }));
-
-  const prRows = MODELS.map((mo) => {
-    const isBase = mo.key === "base_rate";
-    return {
-      label: mo.label.replace("Model A: ", "A: ").replace("Model B: ", "B: ").replace("Ablation: ", "Ablation: "),
-      value: num(d, m(mo.key, "pr_auc.value")),
-      lo: isBase ? null : num(d, m(mo.key, "pr_auc.ci_low")),
-      hi: isBase ? null : num(d, m(mo.key, "pr_auc.ci_high")),
-      tone: mo.tone,
-    };
-  }).filter((r) => r.label !== MODELS[0].label);
 
   return (
     <Section
       id="trade-anomaly"
-      title="2. Trade anomaly"
-      verdict="Negative on order-level signal"
-      tone="negative"
+      area="2. Unusual orders"
+      finding={finding}
       state={state}
       command="score-trades"
-    >
+      figures={
+        <>
+          <Figure caption="The model relies on how busy the market is" sub="How much worse the full model gets when one input is scrambled. Solid: about the market. Hollow: about the order or the wallet.">
+            <DotIntervalChart
+              title="Which inputs the full model relies on"
+              desc={`Drop in PR-AUC when an input is shuffled. ${imp.map((i) => `${i.label}: ${fx(i.value, 4)}`).join("; ")}.`}
+              rows={imp}
+              xLabel="Drop in PR-AUC when the input is scrambled"
+              fmt={(x) => x.toFixed(3)}
+            />
+          </Figure>
+          <Figure caption="Its probabilities can be taken at face value" sub="Each dot is a group of orders; a bigger dot holds more. On the dashed line, what was predicted is what happened.">
+            <ReliabilityChart
+              title="Predicted against observed rate"
+              desc={`${bins.length} groups of orders by predicted probability; dots near the diagonal mean the predictions are well calibrated.`}
+              bins={bins}
+            />
+          </Figure>
+        </>
+      }
+      detail={
+        <>
       <p className="eval-text">
         <strong>What we tested.</strong> Two scores for every taker order ({fint(num(d, "data.orders"))} of them): how unusual it is
         (Model A, an Isolation Forest, no labels) and how much it looks like flow that comes before an information move (Model B,
@@ -101,34 +127,9 @@ export default function TradeSection({ state }: { state: ApiState<Json> }) {
         The binary big-trade rule flags {fint(num(d, "test.big_trade_rule_at_threshold.n_flagged"))} orders with precision{" "}
         {fpct(num(d, "test.big_trade_rule_at_threshold.precision"))}, below the base rate.
       </p>
-      <div className="eval-figs">
-        <Figure caption="PR-AUC on the test period">
-          <DotIntervalChart
-            title="PR-AUC by model with 95% intervals"
-            desc={`Test PR-AUC. Base rate ${fx(base, 4)}. ${prRows.map((r) => `${r.label}: ${fx(r.value, 4)}`).join("; ")}.`}
-            rows={prRows}
-            xLabel="PR-AUC (area under the precision-recall curve; higher is better)"
-            fmt={(x) => x.toFixed(3)}
-            ref={{ value: base, label: "base rate" }}
-          />
-        </Figure>
-        <Figure caption="Calibration of Model B (test period)">
-          <ReliabilityChart
-            title="Reliability plot for Model B"
-            desc={`Predicted against observed rate of pre-move orders in ${bins.length} probability bins; points near the diagonal mean well calibrated.`}
-            bins={bins}
-          />
-        </Figure>
-        <Figure caption="What Model B relies on (permutation importance)">
-          <DotIntervalChart
-            title="Permutation importance of the six most important features"
-            desc={`Drop in test PR-AUC when a feature is shuffled. ${imp.map((i) => `${i.label}: ${fx(i.value, 4)}`).join("; ")}.`}
-            rows={imp.map((i) => ({ ...i, tone: "dim" as Tone }))}
-            xLabel="Drop in test PR-AUC when the feature is shuffled"
-            fmt={(x) => x.toFixed(3)}
-          />
-        </Figure>
-      </div>
+        </>
+      }
+      limits={
       <Limits
         doc="docs/methods/trade-anomaly.md"
         items={[
@@ -140,6 +141,7 @@ export default function TradeSection({ state }: { state: ApiState<Json> }) {
           "Calibration drifts at high scores because the base rate rose between validation and test.",
         ]}
       />
-    </Section>
+      }
+    />
   );
 }

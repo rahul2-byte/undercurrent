@@ -7,17 +7,17 @@ Wording rule for the whole demo: say "unusual", "wash-like", "linked", "edge dis
 ## The route
 
 ### 0:00 Overview (`/`), 20 seconds
-Say: "Undercurrent is a lab over 147.7 million Polymarket trades in two windows, October to November 2024 and October to December 2026, from a public archive. The Key findings panel is live: every line is read from the evaluation files. Several of the lines say a method did not beat its baseline, and I left them in on purpose."
+Say: "Undercurrent is a lab over 147.7 million Polymarket trades in two windows, October to November 2024 and October to December 2026, from a public archive. Figure 1 is one real market as the detectors see it. Below it are five questions, each with its answer, one chart and the catch, all read from the evaluation files. Several answers say a method did not beat its baseline, and I left them in on purpose."
 
-Point at: the line "unsupervised unusual-order score scores below the base rate (ROC-AUC 0.40)".
+Point at: "Unusual orders do not predict price moves" and its catch, "worse than guessing (ROC-AUC 0.40)".
 
 ### 0:20 Market (`/markets/253591`), 20 seconds
 Market: "Will Donald Trump win the 2024 US Presidential Election?" (about $727.5M of volume, the largest in the data).
-Say: "This is the warehouse view: 2.5 million trades, 162,322 wallets, price and volume. Arrows are detected moves and amber dots are orders the anomaly model called unusual. The panel under the title compares reported with wash-adjusted volume: here it is $727.5M reported and nothing flagged, a clean market. I will show the opposite in a minute." Don't dwell; this proves the data layer works.
+Say: "This is the warehouse view: 2.5 million trades, 162,322 wallets, price and volume. Arrows are detected moves and dots are orders the anomaly model called unusual. The wash-like section at the bottom says none was found: $727.5M reported and nothing flagged. I will show the opposite in a minute." Don't dwell; this proves the data layer works.
 
 ### 0:40 Move (`/moves/3e242c7f9dc12159`), 35 seconds
-Move: "US x Iran Effective Ceasefire by November 22?", 2 December 2026. Price fell from 96.7 cents to 7.3 cents (-89.4 points, z-score 23.8) over 52 minutes on $43.0K and 514 trades from 116 wallets, and 100% of the move was still there six hours later, so it is labelled `information`.
-Say: "The detector dates the start to an exact trade (block 98,358,445, log index 307), found by a price-band test. Now the honest part: the 'Before the move' table lists 8 orders in the same direction in the six hours before, and the best pre-move score is 3.7% against a 1.6% base rate, with reasons 'no single standout'. The model sees nothing special before this move. That is consistent with the evaluation: the classifier detects busy markets, not informed orders."
+Move: "US x Iran Effective Ceasefire by November 22?", 2 December 2026. Price fell from 96.7 cents to 7.3 cents (-89.4 points, z-score 23.8) over 52 minutes on $43.0K and 514 trades from 116 wallets, and 100% of the move was still there six hours later, so it is labelled "lasting" (`information` in the API).
+Say: "The detector dates the start to an exact trade (block 98,358,445, log index 307), found by a price-band test. Now the honest part: the 'Orders just before the move' table lists 8 orders in the same direction in the six hours before, and the best pre-move score is 3.7% against a 1.6% base rate, with reasons 'no single standout'. The model sees nothing special before this move. That is consistent with the evaluation: the classifier detects busy markets, not informed orders."
 
 ### 1:15 Traders (`/wallets`) and one wallet, 40 seconds
 Wallet: `0x997c…51f3` (type `0x997c` in the address box on the Traders page; addresses are shortened in these docs on purpose).
@@ -26,8 +26,8 @@ Say: "In the first period this address has 889 orders in 299 markets and an edge
 ### 1:55 Wash cluster (`/wash/clusters/c-86dd69151b`), 25 seconds
 Say: "37 wallets across 32 markets passing the same tokens around, $22.4M of wash-like volume. Wash-like means the pattern of fills; it says nothing about anyone's intent." Optionally contrast with the top market, Inter Milan Champions League (`/markets/507300`): $71.9M reported, $0.8M after removing wash-like volume (98.9% flagged). And the largest pair, in cluster `c-7ef7a1ab26`, is two addresses passing tokens back and forth 1,095 times, a median 26 seconds apart, $14.6M matched in one NFL MVP market and $31.2M across 8 markets.
 
-### 2:20 Evaluation (`/evaluation`), 40 seconds
-Say: "One section per model, each with a verdict, a table against baselines, charts and limitations. Three things to take away." Then, scrolling:
+### 2:20 Results (`/evaluation`), 40 seconds
+Say: "One section per model, each with a claim, a verdict, charts and the catch; the full tables and limits open below. Three things to take away." Then, scrolling:
 1. Moves: "same recall as a 10-point rule, 0.015 against 1.14 false alarms per market-day".
 2. Trade anomaly: the PR-AUC chart: "Model B is 2.4 times the base rate, and the market-state-only ablation matches it. That ablation is why the next piece measures markouts instead."
 3. Wash: the decoy chart: "8.7% of market-maker look-alikes are flagged, and precision on real data is unmeasured; the human review labels are pending."

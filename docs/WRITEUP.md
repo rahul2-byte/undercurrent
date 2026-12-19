@@ -2,7 +2,7 @@
 
 Undercurrent is a local project that looks for unusual price moves, orders, traders and wash-like volume in Polymarket trade data, and shows the results in a small website. This is a write-up of how it was built and, mostly, of how each piece was evaluated. Several of the results are negative, and I think those are the more useful part.
 
-All numbers come from the evaluation files in `data/derived/eval/` and are shown live on the site's Evaluation page. Intervals are 95%.
+All numbers come from the evaluation files in `data/derived/eval/` and are shown live on the site's Results page. Intervals are 95%.
 
 ## The problem, and why there is no ground truth
 

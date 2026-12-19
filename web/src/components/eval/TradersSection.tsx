@@ -1,16 +1,17 @@
-import { DotIntervalChart, Figure, GroupedColumns, type Tone } from "./charts";
-import { fci, fdate, fint, fpct, fsigned, fx, list, num, pair, str } from "./evalutil";
+import { Bars, DotIntervalChart, Figure, type Tone } from "./charts";
+import { fci, fdate, fint, fpct, fsigned, fx, num, pair, str } from "./evalutil";
+import type { Finding } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
 import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
 const RANKINGS: { key: string; label: string; tone: Tone }[] = [
-  { key: "shrunk", label: "Shrunk edge (ours)", tone: "ours" },
-  { key: "raw", label: "Raw mean markout", tone: "dim" },
-  { key: "t", label: "Cluster-robust t", tone: "dim" },
-  { key: "hit", label: "Hit rate", tone: "dim" },
+  { key: "shrunk", label: "Our edge score", tone: "ours" },
+  { key: "raw", label: "Plain average markout", tone: "dim" },
+  { key: "t", label: "t-statistic", tone: "dim" },
+  { key: "hit", label: "Hit rate (orders with a gain at 6 h)", tone: "base" },
   { key: "volume", label: "Total volume", tone: "base" },
-  { key: "roi", label: "Hold-to-resolution ROI", tone: "base" },
+  { key: "roi", label: "Return if held to the end", tone: "base" },
   { key: "random", label: "Random", tone: "base" },
 ];
 
@@ -20,7 +21,7 @@ const PERIODS = [
   { key: "election_2024", label: "Election 2024" },
 ];
 
-export default function TradersSection({ state }: { state: ApiState<Json> }) {
+export default function TradersSection({ state, finding }: { state: ApiState<Json>; finding: Finding }) {
   const d = state.data;
   const P = "persistence.primary_broad";
   const rk = (k: string, f: string) => `${P}.rankings.${k}.${f}`;
@@ -32,11 +33,6 @@ export default function TradersSection({ state }: { state: ApiState<Json> }) {
     fsigned(num(d, rk(r.key, "top100_mean"))),
     fx(num(d, rk(r.key, "spearman")), 3),
   ]);
-
-  const deciles = list(d, rk("shrunk", "deciles"));
-  const decCats = deciles.map((e) => String(num(e, "decile") ?? "n/a"));
-  const decVals = deciles.map((e) => num(e, "mean_p2_markout"));
-  const posVals = deciles.map((e) => num(e, "share_positive"));
 
   const periodRows = PERIODS.map((p) => [
     p.label,
@@ -52,12 +48,45 @@ export default function TradersSection({ state }: { state: ApiState<Json> }) {
   return (
     <Section
       id="traders"
-      title="3. Trader scores"
-      verdict="Positive: skill persists, but modest"
-      tone="good"
+      area="3. Traders"
+      finding={finding}
       state={state}
       command="score-wallets"
-    >
+      figures={
+        <>
+          <Figure caption="A plain hit rate ranks traders at least as well as our score" sub="How far the top tenth stayed ahead of everyone else in the later period, for seven ways of ranking. Lines are 95% intervals.">
+            <DotIntervalChart
+              title="Top tenth minus the rest, by ranking method"
+              desc={`Gap in later-period markout. ${RANKINGS.map((r) => `${r.label}: ${fsigned(num(d, rk(r.key, "top_decile_minus_rest")))}`).join("; ")}.`}
+              rows={RANKINGS.map((r) => ({
+                label: r.label,
+                value: num(d, rk(r.key, "top_decile_minus_rest")),
+                lo: pair(d, rk(r.key, "ci95.top_decile_minus_rest"))?.[0],
+                hi: pair(d, rk(r.key, "ci95.top_decile_minus_rest"))?.[1],
+                tone: r.tone,
+              }))}
+              xLabel="Lead of the top tenth (log-odds, 6 h markout)"
+              fmt={(x) => x.toFixed(2)}
+              allowNegative
+            />
+          </Figure>
+          <Figure caption="Most wallets cannot be told apart from luck" sub="Wallets with enough orders to test, per period, and how many pass the luck check (q below 0.1).">
+            <Bars
+              title="Share of tested wallets that pass the luck check"
+              desc={PERIODS.map((p) => `${p.label}: ${fint(num(d, `counts.${p.key}.q_lt_0.1`))} of ${fint(num(d, `counts.${p.key}.tested`))}`).join("; ")}
+              rows={PERIODS.map((p) => {
+                const pass = num(d, `counts.${p.key}.q_lt_0.1`);
+                const all = num(d, `counts.${p.key}.tested`);
+                return { label: `${p.label}: ${fint(pass)} of ${fint(all)} wallets`, value: pass === null || !all ? null : pass / all };
+              })}
+              fmt={(x) => fpct(x, x < 0.001 ? 2 : 1)}
+              max={0.05}
+            />
+          </Figure>
+        </>
+      }
+      detail={
+        <>
       <p className="eval-text">
         <strong>What we tested.</strong> A markout measures what the price did after an order, in the order's own direction, so
         the market-wide effect that fooled section 2 cancels. We score {fint(num(d, "run.wallet_periods"))} wallet-periods from{" "}
@@ -96,40 +125,9 @@ export default function TradersSection({ state }: { state: ApiState<Json> }) {
         ]}
         rows={periodRows}
       />
-      <div className="eval-figs">
-        <Figure caption="Part-2 markout by decile of the part-1 shrunk-edge ranking">
-          <GroupedColumns
-            title="Out-of-sample markout by decile of the shrunk-edge ranking"
-            desc={`Mean 6 h markout in part 2 for ten groups of wallets ranked on part 1. ${decCats.map((c, i) => `decile ${c}: ${fsigned(decVals[i] ?? null)}`).join("; ")}.`}
-            categories={decCats}
-            series={[{ name: "Mean 6 h markout, part 2", tone: "ours", values: decVals }]}
-            xLabel="Decile of part-1 rank (1 = highest shrunk edge)"
-            yLabel="Mean 6 h markout (log-odds)"
-            fmt={(x) => x.toFixed(1)}
-            signed
-          />
-          <p className="muted eval-note">
-            Share of wallets with a positive part-2 markout falls from {fpct(posVals[0] ?? null, 0)} in decile 1 to{" "}
-            {fpct(posVals[posVals.length - 1] ?? null, 0)} in decile 10.
-          </p>
-        </Figure>
-        <Figure caption="Top-decile gap by ranking method, with 95% intervals">
-          <DotIntervalChart
-            title="Top-decile minus rest, by ranking method"
-            desc={`Difference in part-2 markout between the top decile and the rest, for seven ways of ranking. ${RANKINGS.map((r) => `${r.label}: ${fsigned(num(d, rk(r.key, "top_decile_minus_rest")))}`).join("; ")}.`}
-            rows={RANKINGS.map((r) => ({
-              label: r.label,
-              value: num(d, rk(r.key, "top_decile_minus_rest")),
-              lo: pair(d, rk(r.key, "ci95.top_decile_minus_rest"))?.[0],
-              hi: pair(d, rk(r.key, "ci95.top_decile_minus_rest"))?.[1],
-              tone: r.tone,
-            }))}
-            xLabel="Top decile minus rest, part-2 6 h markout (log-odds)"
-            fmt={(x) => x.toFixed(2)}
-            allowNegative
-          />
-        </Figure>
-      </div>
+        </>
+      }
+      limits={
       <Limits
         doc="docs/methods/traders.md"
         items={[
@@ -141,6 +139,7 @@ export default function TradersSection({ state }: { state: ApiState<Json> }) {
           "Wash-like wallets are not excluded from the trader scores.",
         ]}
       />
-    </Section>
+      }
+    />
   );
 }

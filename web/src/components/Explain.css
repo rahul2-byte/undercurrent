@@ -1,28 +1,26 @@
-/* Move explainer: timeline and explanation. Amber marks unusual orders; red is for errors only. */
+/* Move explainer: timeline and explanation. Black and white: a solid dot is a trade, a hollow one is news, a large one an unusual order. */
 .explain-grid {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 0 var(--s4);
   align-items: start;
 }
-@media (max-width: 1400px) {
+@media (max-width: 1000px) {
   .explain-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 .headline {
   margin: 0 0 var(--s2);
-  padding: var(--s1) var(--s2);
-  border: 1px solid var(--border-strong);
+  padding: 4px 0 4px var(--s2);
   border-left: 3px solid var(--border-strong);
-  background: var(--panel);
 }
 .searched {
   margin: 0 0 var(--s2);
   font-size: 0.85em;
 }
 .headline.claim {
-  border-left-color: var(--accent);
+  border-left-color: var(--text);
 }
 .tl {
   list-style: none;
@@ -51,20 +49,24 @@
 }
 .tl li.k-move_start::before,
 .tl li.k-move_end::before {
-  background: var(--accent);
-}
-.tl li.k-news::before {
   background: var(--text);
 }
+.tl li.k-news::before {
+  background: var(--bg);
+  border: 1.5px solid var(--text);
+}
 .tl li.unusual::before {
-  background: var(--amber);
+  background: var(--text);
+  left: -15px;
+  width: 11px;
+  height: 11px;
 }
 .tl li.unusual .tl-label {
-  color: var(--amber);
+  font-weight: 500;
 }
 .tl li.hl {
   background: var(--panel);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--text);
 }
 .tl-time {
   font-family: var(--mono);
@@ -73,11 +75,11 @@
 }
 .tl-time .tl-date {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 .tl-meta {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .tl-label a {
@@ -88,10 +90,8 @@
   color: var(--muted);
 }
 .explain-card {
-  border: 1px solid var(--border);
-  background: var(--panel);
-  padding: var(--s2);
-  margin-bottom: var(--s2);
+  border-top: 1px solid var(--border);
+  padding: var(--s2) 0;
 }
 .explain-card h3 {
   margin: 0 0 var(--s1);
@@ -108,51 +108,62 @@
 .driver {
   display: inline-block;
   padding: 0 8px;
-  border: 1px solid var(--accent-dim);
+  border: 1px solid var(--text);
   border-radius: 3px;
-  color: var(--accent);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 13px;
 }
 .driver.unclear {
   border-color: var(--border-strong);
   color: var(--muted);
 }
-.cite {
+button.cite {
   display: inline-block;
+  height: auto;
   margin: 0 1px;
   padding: 0 5px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: transparent;
-  color: var(--accent);
+  color: var(--text);
   font-family: var(--mono);
   font-size: 11px;
   cursor: pointer;
 }
-.cite.off {
+button.cite.off {
   color: var(--muted);
   cursor: default;
 }
-.cite.on {
-  border-color: var(--accent);
+button.cite.on {
+  border-color: var(--text);
 }
 .cited {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .caveats {
   margin: var(--s1) 0 0;
   padding-left: var(--s2);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .flags {
   margin: var(--s1) 0 0;
   padding-left: var(--s2);
-  font-size: 12px;
-  color: var(--amber);
+  font-size: 13px;
+  color: var(--text);
+}
+@media (max-width: 700px) {
+  .tl li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .tl-time .tl-date {
+    display: inline;
+    margin-right: 8px;
+  }
 }

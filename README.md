@@ -6,7 +6,7 @@
 
 Everything runs offline on one laptop: a DuckDB warehouse, model outputs as parquet files, a FastAPI API and a React site. There is no ground truth for "informed" or "wash" trading, so the project is mostly about *how to evaluate detectors without labels*: injected patterns of known size, time splits with embargoes, null models, market-level bootstrap intervals and honest baselines.
 
-Read [docs/WRITEUP.md](docs/WRITEUP.md) for the story (about ten minutes), or open the Evaluation page in the site first.
+Read [docs/WRITEUP.md](docs/WRITEUP.md) for the story (about ten minutes), or open the site: the overview gives the findings, and the Guide page explains the method and every term.
 
 ## What it does
 
@@ -24,13 +24,13 @@ detect moves  ->  score orders  ->  score traders  ->  detect wash  ->  explain 
 
 ![The live page](docs/img/live.png)
 
-The website has a page for each of these, and an [Evaluation page](docs/img/evaluation.png) that reads every number live from the evaluation files.
+The website has a page for each of these, and a [Results page](docs/img/evaluation.png) that reads every number live from the evaluation files. It is black and white on purpose, in a light and a dark theme: in the results charts a solid mark is our method, a hollow one the simple alternative, a hatched one a look-alike or wash-like volume ([decision 0014](docs/decisions/0014-monochrome-redesign.md)).
 
-![Evaluation page](docs/img/evaluation.png)
+![Results page](docs/img/evaluation.png)
 
 ## Headline results
 
-Numbers are copied from `data/derived/eval/*.json` (the same files the Evaluation page reads). Intervals are 95%.
+Numbers are copied from `data/derived/eval/*.json` (the same files the Results page reads). Intervals are 95%.
 
 | Piece | Result | Against |
 |---|---|---|
@@ -90,7 +90,7 @@ Run times are from the author's laptop on the full data; the commands print prog
 
 ## What didn't work
 
-Left in on purpose; details in [docs/methods](docs/methods/) and the Evaluation page.
+Left in on purpose; details in [docs/methods](docs/methods/) and the Results page.
 
 - **The pre-move classifier does not find informative orders.** A model that sees only market activity matches it. Order and wallet features add nothing measurable. This is why traders are scored by markouts instead.
 - **The unusual-order score is worse than chance** at predicting moves: the most unusual orders are large one-offs in quiet markets.

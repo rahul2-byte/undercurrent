@@ -59,13 +59,13 @@ export function fmtKept(x: number): string {
 export const fmtPct0 = (x: number): string => `${(x * 100).toFixed(0)}%`;
 
 export const KIND_LABELS: Record<string, string> = {
-  information: "Information",
+  information: "Lasting",
   reverted: "Reverted",
   resolution: "Resolution",
 };
 
 export const KIND_HELP: Record<string, string> = {
-  information: "Most of the move was still there 6 hours later",
+  information: "At least 30% of the move was still there 6 hours later",
   reverted: "Less than 30% of the move was left 6 hours later",
   resolution: "The market resolved: price went past 95¢/5¢ near its end and stayed",
 };

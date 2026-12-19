@@ -32,13 +32,12 @@ function Caveat() {
   const [from, to] = Array.isArray(period) ? (period as string[]) : [null, null];
   const last = to ? fmtUtc(Date.parse(`${to}T00:00:00Z`) / 1000 - 86_400).slice(0, 10) : null;
   return (
-    <p className="lede tight">
-      The move, unusual-order and wash-like detectors running on a stream of trades. <strong>An unusual order does not predict a price move</strong>,
-      and no alert says anything about intent.
+    <p className="lede" style={{ margin: "var(--s2) 0 var(--s3)" }}>
+      The same three detectors, running on a stream of trades. An alert is a first guess that later trades can change.
       {info !== null && info > 0 && from && (
         <>
           {" "}
-          In the test replay ({from} to {last}) about <strong>1 in {Math.round(1 / info)} move alerts</strong> ({fpct(info, 0)}) ended as a lasting
+          In the test replay ({from} to {last}) about 1 in {Math.round(1 / info)} move alerts ({fpct(info, 0)}) ended as a lasting
           move; {fpct(share("reverted"), 0)} reverted and {fpct(share("resolution"), 0)} were the market finishing. {fpct(of("move_alerts_joined_to_a_later_swing"), 0)} were
           restarted at a later swing and {fpct(of("move_alerts_withdrawn"), 0)} withdrawn. <Link to="/evaluation#live">Details</Link>.
         </>
@@ -121,7 +120,7 @@ export default function LivePage() {
   return (
     <>
       <div className="live-head">
-        <h1>Live detectors</h1>
+        <h1>Live</h1>
         {s?.exists && <SourceBadge status={s} />}
       </div>
       <Caveat />

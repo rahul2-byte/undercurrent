@@ -6,20 +6,23 @@ import Explain from "../components/Explain";
 import type { MoveExplanation } from "../components/ExplainTypes";
 import Timeline from "../components/Timeline";
 import MoveChart from "../components/MoveChart";
-import { Arrow, KindBadge } from "../components/MoveBits";
+import { KindBadge } from "../components/MoveBits";
+import { PageHead, SectionHead, TableWrap } from "../components/Page";
+import { Meter } from "../components/Inline";
+import Term from "../components/Term";
 import Stat from "../components/Stat";
 import UnusualTable from "../components/UnusualTable";
 import {
   fmtCents,
   fmtCount,
   fmtKept,
+  fmtMinutes,
   fmtPct0,
   fmtPp,
   fmtSigned,
   fmtUsd,
   fmtUsdExact,
   fmtUtc,
-  WINDOW_LABELS,
 } from "../format";
 import { useApi } from "../useApi";
 
@@ -40,91 +43,69 @@ export default function MovePage() {
   return (
     <>
       <p className="crumb">
-        <Link to="/moves">Moves</Link> / <Link to={`/markets/${market.id}`}>Market</Link>
+        <Link to="/moves">Price moves</Link> / <Link to={`/markets/${market.id}`}>This market's page</Link>
       </p>
-      <h1>
-        <Arrow direction={m.direction} /> {market.question}
-      </h1>
-      <p className="lede">
-        {market.event_title}
-        {" · "}
-        {WINDOW_LABELS[m.window] ?? m.window}
-        {" · "}
-        <KindBadge kind={m.kind} />
-      </p>
+      <PageHead title={<span className="long">{market.question}</span>} aside={<KindBadge kind={m.kind} />} />
+      <p className="summary">{inWords(m, mins)}</p>
 
-      <div className="stats">
-        <Stat label="Before → after" value={`${fmtCents(m.p_before)} → ${fmtCents(m.p_end)}`} />
-        <Stat label="Change" value={fmtPp(m.delta_pp)} note={`${fmtSigned(m.delta_logit, 2)} logit`} />
-        <Stat label="z-score" value={m.z.toFixed(1)} note={`${m.horizon_min}-minute horizon`} />
-        <Stat label="Volume in move" value={fmtUsd(m.usd_volume)} note={`${mins} min long`} />
-        <Stat label="Trades" value={fmtCount(m.n_trades)} />
-        <Stat label="Wallets" value={fmtCount(m.n_wallets)} />
-        <Stat
-          label="Kept after 6 h"
-          value={fmtKept(m.retained)}
-          note={`1 h ${fmtCents(m.p_1h)}, 6 h ${fmtCents(m.p_6h)}${m.p_6h_observed ? "" : " (data ends sooner)"}`}
-        />
-      </div>
-
-      <p className="start">
-        Start: <span className="mono">{fmtUtc(m.start_ts, true)} UTC · block {m.start_block.toLocaleString("en-US")}</span>
-        <span className="muted"> · log index {m.start_log_index} · found by the {startHow(m.start_method)}</span>
-      </p>
-
-      <div className="section-head">
-        <h2>YES price, 1-minute</h2>
-        <span className="muted">From 2 h before the start to 2 h after the end. Times in UTC</span>
-      </div>
+      <SectionHead title="What the price did" note="YES price minute by minute, from 2 h before the start to 2 h after the end, with traded volume below. Times in UTC." />
       {data.series.length === 0 ? <p className="state">No trades in this window.</p> : <MoveChart series={data.series} move={m} />}
 
+      <div className="stats">
+        <Stat label={<Term k="pp">Change</Term>} value={fmtPp(m.delta_pp)} note={<>{fmtSigned(m.delta_logit, 2)} in <Term k="logit">log-odds</Term></>} />
+        <Stat label={<>Against normal (<Term k="z">z-score</Term>)</>} value={`${m.z.toFixed(1)}×`} note={`measured over ${m.horizon_min} minutes`} />
+        <Stat label="Traded during the move" value={fmtUsd(m.usd_volume)} note={`${fmtCount(m.n_trades)} trades, ${fmtCount(m.n_wallets)} wallets`} />
+        <Stat
+          label={<Term k="kept">Kept after 6 h</Term>}
+          value={fmtKept(m.retained)}
+          note={`${fmtCents(m.p_1h)} after 1 h, ${fmtCents(m.p_6h)} after 6 h${m.p_6h_observed ? "" : " (data ends sooner)"}`}
+        />
+      </div>
+      <p className="note muted">
+        Started {fmtUtc(m.start_ts, true)} UTC, block {m.start_block.toLocaleString("en-US")}, log index {m.start_log_index}. Found by the {startHow(m.start_method)}.
+      </p>
+
+
+      {ex.error === "Not found" ? (
+        <>
+          <SectionHead title="Possible explanation" />
+          <p className="state">None. We built timelines for every lasting move and the largest reverted ones. This move is in neither group.</p>
+        </>
+      ) : (
       <div className="explain-grid">
         <section>
-          <div className="section-head">
-            <h2>Timeline</h2>
-            <span className="muted">Exact for trades, about ±15 min for news. Times in UTC</span>
-          </div>
+          <SectionHead title="What happened when" note="Trade times are exact; news times are within about 15 minutes." />
           {ex.loading && <p className="state">Loading timeline…</p>}
-          {ex.error === "Not found" && (
-            <p className="state">No timeline was built for this move: it is outside the explainer's set of moves.</p>
-          )}
-          {ex.error && ex.error !== "Not found" && <p className="state error">Could not load the timeline: {ex.error}.</p>}
+          {ex.error && <p className="state error">Could not load the timeline: {ex.error}.</p>}
           {ex.data && <Timeline data={ex.data} highlight={picked} />}
         </section>
         <section>
-          <div className="section-head">
-            <h2>Explanation</h2>
-            <span className="muted">Descriptive, not a finding about any trader</span>
-          </div>
+          <SectionHead title="Possible explanation" note="A description, not a finding about any trader." />
           {ex.loading && <p className="state">Loading explanation…</p>}
-          {ex.error === "Not found" && <p className="state">No explanation for this move.</p>}
-          {ex.error && ex.error !== "Not found" && <p className="state error">Could not load the explanation.</p>}
+          {ex.error && <p className="state error">Could not load the explanation.</p>}
           {ex.data && <Explain data={ex.data} active={picked} onPick={setPicked} />}
         </section>
       </div>
+      )}
 
-      <div className="section-head">
-        <h2>Before the move</h2>
-        <span className="muted">
-          Orders in the same direction in the 6 hours before the start trade, best Pre-move score first. Scores describe
-          how the order looked at the time; they are not evidence of anything.
-        </span>
-      </div>
+      <SectionHead
+        title="Orders just before the move"
+        note="Orders in the same direction in the 6 hours before the start, highest pre-move score first. The scores describe how an order looked at the time; they are not evidence of anything."
+      />
       {data.pre_move_orders.length === 0 ? (
         <p className="state">No scored orders in this direction in the 6 hours before the start.</p>
       ) : (
         <UnusualTable items={data.pre_move_orders} showBefore />
       )}
 
-      <div className="section-head">
-        <h2>Top wallets in the move</h2>
-        <span className="muted">
-          By USD traded as maker or taker. Each trade has two sides, so shares add up to 200%. Total {fmtUsdExact(data.total_usd)}
-        </span>
-      </div>
+      <SectionHead
+        title="Who traded during the move"
+        note={`Largest wallets by USD traded, of ${fmtUsdExact(data.total_usd)} in total. Each trade has a buyer and a seller, so the shares add up to 200%.`}
+      />
       {wallets.length === 0 ? (
         <p className="state">No trades in the move.</p>
       ) : (
+        <TableWrap label="Largest wallets in the move">
         <table className="narrow">
           <thead>
             <tr>
@@ -132,9 +113,7 @@ export default function MovePage() {
               <th className="num">USD</th>
               <th className="num">Share of volume</th>
               <th className="num">Trades</th>
-              <th className="num" title="YES-equivalent tokens bought (+) or sold (-); buying NO counts as selling YES">
-                Net YES tokens
-              </th>
+              <th className="num">YES tokens gained or lost</th>
             </tr>
           </thead>
           <tbody>
@@ -143,23 +122,24 @@ export default function MovePage() {
                 <td>
                   <Address value={w.wallet} />
                 </td>
-                <td className="num mono">{fmtUsdExact(w.usd_volume)}</td>
-                <td className="num mono">{fmtPct0(w.share)}</td>
-                <td className="num mono">{fmtCount(w.n_trades)}</td>
-                <td className="num mono">{fmtSigned(w.net_yes_tokens)}</td>
+                <td className="num">{fmtUsdExact(w.usd_volume)}</td>
+                <td className="num">{fmtPct0(w.share)}<Meter share={w.share} /></td>
+                <td className="num">{fmtCount(w.n_trades)}</td>
+                <td className="num">{fmtSigned(w.net_yes_tokens)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </TableWrap>
       )}
 
-      <div className="section-head">
-        <h2>First trades from the start</h2>
-        <span className="muted">The first row is the start trade. Times in UTC</span>
-      </div>
+      <details className="more-detail">
+      <summary>First trades of the move, one by one</summary>
+      <p className="note muted">The first row is the trade that started the move. Buying NO counts as selling YES.</p>
       {trades.length === 0 ? (
         <p className="state">No trades.</p>
       ) : (
+        <TableWrap label="First trades">
         <table>
           <thead>
             <tr>
@@ -179,14 +159,14 @@ export default function MovePage() {
           <tbody>
             {trades.map((t) => (
               <tr key={`${t.transaction_hash}-${t.log_index}`}>
-                <td className="mono nowrap">{fmtUtc(t.timestamp, true)}</td>
-                <td className="num mono">{t.block_number.toLocaleString("en-US")}</td>
-                <td className="num mono">{t.log_index}</td>
+                <td className="nowrap">{fmtUtc(t.timestamp, true)}</td>
+                <td className="num">{t.block_number.toLocaleString("en-US")}</td>
+                <td className="num">{t.log_index}</td>
                 <td>{t.side}</td>
                 <td>{t.taker_direction === "BUY" ? "Buys" : "Sells"}</td>
-                <td className="num mono">{fmtCents(t.price)}</td>
-                <td className="num mono">{fmtCents(t.yes_price)}</td>
-                <td className="num mono">{fmtUsdExact(t.usd_amount)}</td>
+                <td className="num">{fmtCents(t.price)}</td>
+                <td className="num">{fmtCents(t.yes_price)}</td>
+                <td className="num">{fmtUsdExact(t.usd_amount)}</td>
                 <td>
                   <Address value={t.maker} />
                 </td>
@@ -200,9 +180,22 @@ export default function MovePage() {
             ))}
           </tbody>
         </table>
+        </TableWrap>
       )}
+      </details>
     </>
   );
+}
+
+// The whole move in two sentences, so that a reader needs no table to know what happened.
+function inWords(m: MoveDetail["move"], mins: number): string {
+  const took = mins < 1 ? "in under a minute" : `in ${fmtMinutes(mins)}`;
+  const after = {
+    information: m.p_6h_observed ? `Six hours later it was at ${fmtCents(m.p_6h)}.` : "The data ends before six hours had passed.",
+    reverted: `The price then mostly went back: six hours later it was at ${fmtCents(m.p_6h)}.`,
+    resolution: "The market was finishing: its question was being answered.",
+  }[m.kind];
+  return `The YES price ${m.direction === "up" ? "rose" : "fell"} from ${fmtCents(m.p_before)} to ${fmtCents(m.p_end)} ${took}. ${after}`;
 }
 
 function startHow(method: string): string {

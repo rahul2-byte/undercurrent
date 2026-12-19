@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { MovePage } from "../api";
 import MoveTable from "../components/MoveTable";
+import { HowTo, PageHead, Pager } from "../components/Page";
+import { PriceTrack } from "../components/Inline";
+import { KindBadge } from "../components/MoveBits";
 import { fmtCount, KIND_HELP } from "../format";
 import { useApi } from "../useApi";
 
@@ -45,16 +48,32 @@ export default function MovesPage() {
   if (minPp) query.set("min_pp", minPp);
   const { data, error, loading } = useApi<MovePage>(`/api/moves?${query}`, true);
 
-  const from = data ? data.offset + 1 : 0;
-  const to = data ? data.offset + data.items.length : 0;
-
   return (
     <>
-      <h1>Price moves</h1>
-      <p className="lede">
-        Sustained price changes found in focus markets: unusually large against the market's own recent volatility, with
-        the start located at the exact trade. {KIND_HELP[kind] ? `Showing: ${KIND_HELP[kind].toLowerCase()}.` : ""}
-      </p>
+      <PageHead title="Price moves">
+        Moments when a market's price changed far more than is normal for that market. Each one is dated to the exact trade that started it. Open a move to
+        see who traded and what was in the news.
+      </PageHead>
+      <HowTo label="Three kinds of move, and how to read the line" open>
+        <dl>
+          <dt>
+            <PriceTrack from={0.3} to={0.75} />
+          </dt>
+          <dd>The YES price before (hollow) and after (solid) the move. The line runs from 0¢ to 100¢, with a tick at 50¢.</dd>
+          <dt>
+            <KindBadge kind="information" />
+          </dt>
+          <dd>{KIND_HELP.information}. It does not mean anyone knew anything.</dd>
+          <dt>
+            <KindBadge kind="reverted" />
+          </dt>
+          <dd>{KIND_HELP.reverted}.</dd>
+          <dt>
+            <KindBadge kind="resolution" />
+          </dt>
+          <dd>{KIND_HELP.resolution}.</dd>
+        </dl>
+      </HowTo>
       <div className="controls">
         <input
           type="search"
@@ -64,9 +83,9 @@ export default function MovesPage() {
           aria-label="Search moves"
         />
         <select value={kind} onChange={(e) => update({ kind: e.target.value === "information" ? "" : e.target.value, page: "" })} aria-label="Kind">
-          <option value="information">Information</option>
-          <option value="reverted">Reverted</option>
-          <option value="resolution">Resolution</option>
+          <option value="information">Lasting moves</option>
+          <option value="reverted">Reverted moves</option>
+          <option value="resolution">Resolution moves</option>
           <option value="all">All kinds</option>
         </select>
         <select value={direction} onChange={(e) => update({ direction: e.target.value, page: "" })} aria-label="Direction">
@@ -90,16 +109,7 @@ export default function MovesPage() {
           <option value="recent">Sort: most recent</option>
           <option value="z">Sort: z-score</option>
         </select>
-        <span className="spacer" />
-        <span className="muted mono">
-          {data && data.total > 0 ? `${fmtCount(from)}-${fmtCount(to)} of ${fmtCount(data.total)}` : ""}
-        </span>
-        <button type="button" disabled={page === 0} onClick={() => update({ page: String(page - 1) })}>
-          Previous
-        </button>
-        <button type="button" disabled={!data || to >= data.total} onClick={() => update({ page: String(page + 1) })}>
-          Next
-        </button>
+        {data && <Pager page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
       {error && <p className="state error">Could not load moves: {error}</p>}
       {!error && !data && loading && <p className="state">Loading moves…</p>}
@@ -113,7 +123,7 @@ export default function MovesPage() {
       {data && data.items.length > 0 && (
         <div className={loading ? "stale" : undefined}>
           <MoveTable items={data.items} showMarket />
-          <p className="muted note">Kept = share of the move still there 6 hours after it ended; * means the data ends sooner.</p>
+          <p className="muted note">{fmtCount(data.total)} moves match. * means the data ends less than 6 hours after the move.</p>
         </div>
       )}
     </>

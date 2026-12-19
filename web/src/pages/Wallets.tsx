@@ -1,30 +1,32 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import WalletTable from "../components/WalletTable";
-import { fmtCount } from "../format";
+import { EdgeMark } from "../components/Inline";
+import { HowTo, PageHead, Pager } from "../components/Page";
+import Term from "../components/Term";
 import { useApi } from "../useApi";
 import { PERIOD_OPTIONS, type WalletPage } from "../walletApi";
-import "../wallets.css";
 
 const PAGE = 50;
 const SORTS = [
-  { value: "unusual", label: "Unusual" },
   { value: "edge", label: "Edge" },
+  { value: "unusual", label: "Unusual" },
   { value: "volume", label: "Volume" },
 ] as const;
 const HELP: Record<string, string> = {
-  unusual: "Ranked by the unusual-trader score (an Isolation Forest on wallet features).",
-  edge: "Ranked by edge: the shrunk 6 h markout, pulled toward the average so thin histories do not win.",
-  volume: "Ranked by USD traded as a taker.",
+  unusual: "Least typical wallets first, judged on their overall trading pattern.",
+  edge: "Highest edge first. Wallets with few orders are pulled toward the average.",
+  volume: "Most USD traded as a taker first.",
 };
 
-// The trader feed. Filters live in the URL so a view can be shared and the back button works.
+// The trader feed. It opens on edge among wallets with 30 or more orders, because the top of the
+// other rankings is wallets with too few orders to test. Filters live in the URL so a view can be shared and the back button works.
 export default function WalletsPage() {
   const [params, setParams] = useSearchParams();
-  const sort = SORTS.some((s) => s.value === params.get("sort")) ? params.get("sort")! : "unusual";
+  const sort = SORTS.some((s) => s.value === params.get("sort")) ? params.get("sort")! : "edge";
   const q = params.get("q") ?? "";
   const window = params.get("window") ?? "recent_2026";
-  const minOrders = params.get("min_orders") ?? "5";
+  const minOrders = params.get("min_orders") ?? "30";
   const significant = params.get("significant") === "1";
   const page = Math.max(0, Number(params.get("page") ?? 0) || 0);
 
@@ -55,27 +57,39 @@ export default function WalletsPage() {
   if (significant) query.set("significant_only", "true");
   if (q) query.set("q", q);
   const { data, error, loading } = useApi<WalletPage>(`/api/wallets?${query}`, true);
-  const from = data ? data.offset + 1 : 0;
-  const to = data ? data.offset + data.items.length : 0;
-
   return (
     <>
-      <h1>Traders</h1>
-      <p className="lede tight">
-        Wallets scored two ways. <strong>Edge</strong> asks whether a wallet's orders were followed by the price moving
-        their way over the next 6 hours (a markout), shrunk toward the average and tested against luck.{" "}
-        <strong>Unusual</strong> says how atypical the wallet's overall pattern is. Both are statistics about public
-        on-chain activity: a high score has ordinary explanations far more often than not, and most wallets that look
-        good in one period do not stay good in the next.
-      </p>
+      <PageHead title="Traders">
+        Is a wallet good, or lucky? <Term k="edge">Edge</Term> measures whether prices moved a wallet's way in the 6 hours after its orders, and a luck check
+        says whether that could be chance. Most wallets cannot be told apart from luck.
+      </PageHead>
+      <HowTo>
+        <dl>
+          <dt>
+            <EdgeMark value={0.5} lo={0.25} hi={0.75} scale={1} />
+          </dt>
+          <dd>Solid dot: the whole 95% range is on one side of zero. Right of the line means the price moved the wallet's way.</dd>
+          <dt>
+            <EdgeMark value={0.2} lo={-0.4} hi={0.8} scale={1} />
+          </dt>
+          <dd>Hollow dot: the range crosses zero, so the edge could just as well be nothing.</dd>
+          <dt>Luck check (q)</dt>
+          <dd>Below 0.1 is bold: unlikely to be luck. Only wallets with at least 30 orders in 20 markets are tested.</dd>
+          <dt>Unit</dt>
+          <dd>
+            Edge is in <Term k="logit">log-odds</Term>, not dollars. The highest-edge wallets often trade very small sums.{" "}
+            <Link to="/evaluation#traders">How well this works</Link>.
+          </dd>
+        </dl>
+      </HowTo>
       <div className="tabs">
         <div className="toggle" role="group" aria-label="Sort">
           {SORTS.map((s) => (
             <button
               key={s.value}
               type="button"
-              className={sort === s.value ? "on" : ""}
-              onClick={() => update({ sort: s.value === "unusual" ? "" : s.value, page: "" })}
+              className={sort === s.value ? "on" : ""} aria-pressed={sort === s.value}
+              onClick={() => update({ sort: s.value === "edge" ? "" : s.value, page: "" })}
             >
               {s.label}
             </button>
@@ -98,25 +112,17 @@ export default function WalletsPage() {
             </option>
           ))}
         </select>
-        <select value={minOrders} onChange={(e) => update({ min_orders: e.target.value === "5" ? "" : e.target.value, page: "" })} aria-label="Minimum orders">
+        <select value={minOrders} onChange={(e) => update({ min_orders: e.target.value === "30" ? "" : e.target.value, page: "" })} aria-label="Minimum orders">
           <option value="1">Any activity</option>
           <option value="5">At least 5 orders</option>
           <option value="30">At least 30 orders</option>
           <option value="200">At least 200 orders</option>
         </select>
-        <label className="muted">
-          <input type="checkbox" checked={significant} onChange={(e) => update({ significant: e.target.checked ? "1" : "", page: "" })} /> Significant only (q &lt; 0.1)
+        <label className="check">
+          <input type="checkbox" checked={significant} onChange={(e) => update({ significant: e.target.checked ? "1" : "", page: "" })} />
+          Unlikely to be luck (q &lt; 0.1)
         </label>
-        <span className="spacer" />
-        <span className="muted mono">
-          {data && data.total > 0 ? `${fmtCount(from)}-${fmtCount(to)} of ${fmtCount(data.total)}` : ""}
-        </span>
-        <button type="button" disabled={page === 0} onClick={() => update({ page: String(page - 1) })}>
-          Previous
-        </button>
-        <button type="button" disabled={!data || to >= data.total} onClick={() => update({ page: String(page + 1) })}>
-          Next
-        </button>
+        {data && <Pager page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
       {error && <p className="state error">Could not load traders: {error}</p>}
       {!error && !data && loading && <p className="state">Loading traders…</p>}
@@ -131,10 +137,7 @@ export default function WalletsPage() {
         <div className={loading ? "stale" : undefined}>
           <WalletTable items={data.items} />
           <p className="muted note">
-            Edge is in logit units (log-odds): +0.10 means the price moved about 0.10 log-odds further in the wallet's
-            direction after 6 hours, on average. q is the Benjamini-Hochberg adjusted p-value of a sign-flip test by
-            market; only wallets with at least 30 orders in 20 markets are tested. Amber marks q below 0.1 and the top
-            1% on the unusual score.
+            <strong>Bold</strong> marks q below 0.1 and the top 1% on the unusual score. A high score has ordinary explanations far more often than not.
           </p>
         </div>
       )}

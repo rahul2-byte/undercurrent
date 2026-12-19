@@ -11,6 +11,7 @@ const CITE = /\[((?:move|trade|order|wallet|news|persist):[^\]\s]+)\]/g;
 function shortId(id: string): string {
   const kind = id.split(":", 1)[0];
   const tail = id.slice(kind.length + 1);
+  if (kind === "persist") return `after ${tail.split(":").pop()}`;
   return kind === "wallet" || kind === "news" || kind === "move" ? `${kind} ${tail.slice(0, 6)}` : `${kind} ${tail}`;
 }
 

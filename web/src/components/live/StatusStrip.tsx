@@ -32,10 +32,10 @@ export default function StatusStrip({ status: s }: { status: LiveStatus }) {
       <div className="stats live-stats">
         <div className="stat">
           <div className="stat-label">Engine</div>
-          <div className={`stat-value mono${s.engine === "stalled" ? " live-bad" : ""}`}>{ENGINE[s.engine]}</div>
+          <div className={`stat-value${s.engine === "stalled" ? " live-bad" : ""}`}>{ENGINE[s.engine]}</div>
           {speed && <div className="stat-note">{speed}</div>}
         </div>
-        <Stat label="Data up to (UTC)" value={s.last_ts ? fmtUtc(s.last_ts) : "n/a"} note={s.last_block ? `block ${fmtCount(s.last_block)}` : undefined} />
+        <Stat small label="Data up to (UTC)" value={s.last_ts ? fmtUtc(s.last_ts) : "n/a"} note={s.last_block ? `block ${fmtCount(s.last_block)}` : undefined} />
         {s.source === "live" && <Stat label="Behind" value={s.behind_s === null ? "n/a" : fmtDelay(s.behind_s)} note="wall clock minus data" />}
         <Stat label="Fills per minute" value={s.fills_per_minute === null ? "n/a" : fmtCount(Math.round(s.fills_per_minute))} note="last 5 minutes of data" />
         <Stat label="Move alerts" value={fmtCount(s.counts.move ?? 0)} note={`${fmtCount(s.move_kinds.pending ?? 0)} pending`} />

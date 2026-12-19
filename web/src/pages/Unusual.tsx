@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { UnusualPage } from "../api";
 import UnusualTable from "../components/UnusualTable";
-import { fmtCount } from "../format";
+import { PageHead, Pager } from "../components/Page";
 import { useApi } from "../useApi";
 
 const PAGE = 50;
@@ -40,31 +40,25 @@ export default function UnusualPageView() {
   if (window) query.set("window", window);
   const { data, error, loading } = useApi<UnusualPage>(`/api/unusual-trades?${query}`, true);
 
-  const from = data ? data.offset + 1 : 0;
-  const to = data ? data.offset + data.items.length : 0;
-
   return (
     <>
-      <h1>Unusual trades</h1>
-      <p className="lede tight">
-        Every taker order, scored two ways. <strong>Unusual</strong> says how atypical an order is for its market,
-        its size, its execution and its wallet's history so far. <strong>Pre-move</strong> says how much it looks like
-        flow that came before a price move in the same direction. Both are statistical scores: an unusual order has
-        ordinary explanations far more often than not, and a move that followed is not proof of anything.
-      </p>
+      <PageHead title="Unusual orders">
+        Orders that look least like the others, with the reasons in words. This is a description, not a warning:{" "}
+        <Link to="/evaluation#trade-anomaly">our own test</Link> found that unusual orders do not predict price moves, and most have ordinary explanations.
+      </PageHead>
       <div className="tabs">
         <div className="toggle" role="group" aria-label="Model">
-          <button type="button" className={model === "a" ? "on" : ""} onClick={() => update({ model: "", page: "" })}>
+          <button type="button" className={model === "a" ? "on" : ""} aria-pressed={model === "a"} onClick={() => update({ model: "", page: "" })}>
             Unusual
           </button>
-          <button type="button" className={model === "b" ? "on" : ""} onClick={() => update({ model: "b", page: "" })}>
+          <button type="button" className={model === "b" ? "on" : ""} aria-pressed={model === "b"} onClick={() => update({ model: "b", page: "" })}>
             Pre-move
           </button>
         </div>
         <span className="muted">
           {model === "a"
-            ? "Ranked by Isolation Forest percentile."
-            : "Ranked by calibrated probability of a same-direction move within 6 hours."}
+            ? "Most unusual first: how far the order is from typical orders."
+            : "Highest estimated chance of a same-direction move within 6 hours first. The test showed this mostly reflects how busy the market is."}
         </span>
       </div>
       <div className="controls">
@@ -86,16 +80,7 @@ export default function UnusualPageView() {
           <option value="election_2024">Election 2024</option>
           <option value="recent_2026">Recent 2026</option>
         </select>
-        <span className="spacer" />
-        <span className="muted mono">
-          {data && data.total > 0 ? `${fmtCount(from)}-${fmtCount(to)} of ${fmtCount(data.total)}` : ""}
-        </span>
-        <button type="button" disabled={page === 0} onClick={() => update({ page: String(page - 1) })}>
-          Previous
-        </button>
-        <button type="button" disabled={!data || to >= data.total} onClick={() => update({ page: String(page + 1) })}>
-          Next
-        </button>
+        {data && <Pager page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
       {error && <p className="state error">Could not load trades: {error}</p>}
       {!error && !data && loading && <p className="state">Loading trades…</p>}
@@ -110,8 +95,8 @@ export default function UnusualPageView() {
         <div className={loading ? "stale" : undefined}>
           <UnusualTable items={data.items} showMarket />
           <p className="muted note">
-            Set: scores of <span className="mono">train</span> orders are in-sample (the models were fitted on them);
-            only <span className="mono">test</span> rows are an out-of-time result. Amber marks the top 1% on a score.
+            <strong>Bold</strong> marks the top 1% on the unusual score and 5% or more on the pre-move score. Rows marked "train" were used to build the
+            models, so only "test" rows are a fair result.
           </p>
         </div>
       )}

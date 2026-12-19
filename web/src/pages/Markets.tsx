@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { MarketPage } from "../api";
 import MarketTable from "../components/MarketTable";
-import { fmtCount } from "../format";
+import { PageHead, Pager } from "../components/Page";
+import Term from "../components/Term";
 import { useApi } from "../useApi";
 
 const PAGE = 50;
@@ -39,12 +40,12 @@ export default function MarketsPage() {
   if (window) query.set("window", window);
   const { data, error, loading } = useApi<MarketPage>(`/api/markets?${query}`, true);
 
-  const from = data ? data.offset + 1 : 0;
-  const to = data ? data.offset + data.items.length : 0;
-
   return (
     <>
-      <h1>Markets</h1>
+      <PageHead title="Markets">
+        Every yes/no question in the data, biggest first. Open one to see its price history with the unusual events marked on it. Very short crypto
+        markets are left out of this list (<Term k="focus">why?</Term>).
+      </PageHead>
       <div className="controls">
         <input
           type="search"
@@ -63,20 +64,7 @@ export default function MarketsPage() {
           <option value="trades">Sort: trades</option>
           <option value="recent">Sort: most recent trade</option>
         </select>
-        <span className="spacer" />
-        <span className="muted mono">
-          {data && data.total > 0 ? `${fmtCount(from)}-${fmtCount(to)} of ${fmtCount(data.total)}` : ""}
-        </span>
-        <button type="button" disabled={page === 0} onClick={() => update({ page: String(page - 1) })}>
-          Previous
-        </button>
-        <button
-          type="button"
-          disabled={!data || to >= data.total}
-          onClick={() => update({ page: String(page + 1) })}
-        >
-          Next
-        </button>
+        {data && <Pager page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
       {error && <p className="state error">Could not load markets: {error}</p>}
       {!error && !data && loading && <p className="state">Loading markets…</p>}

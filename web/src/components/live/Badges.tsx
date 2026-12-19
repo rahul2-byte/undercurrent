@@ -2,7 +2,7 @@ import type { LiveAlert } from "../../liveApi";
 
 const HELP: Record<string, string> = {
   pending: "Less than 6 hours have passed: too early to say whether the move held",
-  information: "Most of the move was still there 6 hours later",
+  information: "At least 30% of the move was still there 6 hours later",
   reverted: "Less than 30% of the move was left 6 hours later",
   resolution: "The market finishing: price went past 95¢ or 5¢ near its end and stayed",
   pair: "Two wallets passing the same tokens back and forth",
@@ -30,7 +30,7 @@ export default function Badges({ a }: { a: LiveAlert }) {
           tone={a.kind === "information" ? "kind-information" : a.kind === "reverted" ? "kind-reverted" : "kind-resolution"}
           title={HELP[a.kind]}
         >
-          {a.kind}
+          {a.kind === "information" ? "lasting" : a.kind}
         </Badge>
       )}
       {a.restarted && (
@@ -46,11 +46,6 @@ export default function Badges({ a }: { a: LiveAlert }) {
       {a.caught_up && (
         <Badge tone="kind-resolution" title="Found while reading old blocks: nobody could have seen it at that time">
           caught up
-        </Badge>
-      )}
-      {a.unnamed && (
-        <Badge tone="kind-resolution" title="The market's question has not been found yet">
-          unnamed
         </Badge>
       )}
     </span>

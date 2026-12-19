@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
+import { MarkKey } from "../components/eval/charts";
 import ExplainerSection from "../components/eval/ExplainerSection";
-import { headlines } from "../components/eval/headlines";
+import { findings, Verdict } from "../components/eval/findings";
 import LiveSection from "../components/eval/LiveSection";
 import MovesSection from "../components/eval/MovesSection";
 import TradeSection from "../components/eval/TradeSection";
@@ -9,66 +10,75 @@ import TradersSection from "../components/eval/TradersSection";
 import { useEvalData } from "../components/eval/useEvalData";
 import WashSection from "../components/eval/WashSection";
 import { fdate, str } from "../components/eval/evalutil";
+import { PageHead, TableWrap } from "../components/Page";
 import "../eval.css";
 
-// The evaluation page: what each model was tested on, what it scored against its baselines,
-// and where it falls short. One section per piece in pipeline order. Every number is read from
-// the /api/eval/* endpoints at runtime; a missing file or field shows "n/a".
+// The results page: what each detector was tested on, how it did against a simple alternative, and
+// where it falls short, in pipeline order. Every number is read from the /api/eval/* endpoints at
+// runtime; a missing file or field shows "n/a".
 export default function EvaluationPage() {
   const d = useEvalData();
-  const heads = headlines(d);
-  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading;
+  const list = findings(d);
+  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading || d.explainer.loading;
   const { hash } = useLocation();
   useEffect(() => {
     if (hash && !anyLoading) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash, anyLoading]);
+  const f = (id: string) => list.find((x) => x.id === id)!;
+
   return (
     <>
-      <h1>Evaluation</h1>
-      <p className="lede">
-        What each model was tested on, how it did against a simple baseline, and where it does not work. There is no ground truth for
-        "informed" or "wash" trading, so every result is a proxy: injected patterns of known size, a later time period, resampled
-        markets for the intervals. Negative results are left in on purpose.
-      </p>
+      <PageHead title="Does any of it work?">
+        Nobody publishes a list of suspicious orders or wash trades, so there are no right answers to check against. Instead, every detector is tested on
+        patterns we planted, on data where nothing happened, or on a later period, and compared with the simplest method that could do the same job.{" "}
+        <Link to="/guide">How these tests work</Link>.
+      </PageHead>
 
-      <nav className="eval-jump" aria-label="Sections">
-        <a href="#moves">Moves</a>
-        <a href="#trade-anomaly">Trade anomaly</a>
-        <a href="#traders">Trader scores</a>
-        <a href="#wash">Wash trading</a>
-        <a href="#explainer">Explainer</a>
-        <a href="#live">Live</a>
-        <a href="#drift">Drift</a>
-      </nav>
+      <TableWrap label="Summary of results">
+        <table className="score">
+          <thead>
+            <tr>
+              <th>Detector</th>
+              <th>Finding</th>
+              <th>Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((x) => (
+              <tr key={x.id}>
+                <td className="score-area">{x.area}</td>
+                <td>
+                  <a href={`#${x.id}`}>{x.loading ? "Loading…" : x.claim}</a>
+                </td>
+                <td>
+                  <Verdict f={x} />
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <td>Live</td>
+              <td>
+                <a href="#live">Do the live detectors match the offline ones?</a> And <a href="#drift">has the data drifted</a>?
+              </td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </TableWrap>
+      <MarkKey />
 
-      <h2 className="eval-first">Headline findings</h2>
-      {anyLoading && heads.length === 0 && <p className="state">Loading…</p>}
-      <ol className="findings">
-        {heads.map((h) => (
-          <li key={h.id}>
-            <span className="finding-area">{h.area}</span>
-            <span className="finding-text">{h.text}</span>
-            <span className="finding-verdict muted">{h.verdict}</span>
-            <a href={`#${h.anchor}`} className="finding-link">
-              details
-            </a>
-          </li>
-        ))}
-      </ol>
-      <p className="muted eval-note">
-        Evaluation files generated: moves {fdate(str(d.moves.data, "generated_at"))}, trade anomaly {fdate(str(d.trade.data, "generated_at"))},
-        traders {fdate(str(d.traders.data, "generated_at"))}, wash {fdate(str(d.wash.data, "generated_at"))}. Regenerate them with the{" "}
-        <code>detect-moves</code>, <code>score-trades</code>, <code>score-wallets</code> and <code>detect-wash</code> commands. Scores describe statistical patterns in public
-        trade data; they say nothing about anyone's intent. See the <Link to="/wash">wash</Link> and <Link to="/wallets">trader</Link> pages for the
-        underlying lists.
-      </p>
-
-      <MovesSection state={d.moves} />
-      <TradeSection state={d.trade} />
-      <TradersSection state={d.traders} />
-      <WashSection state={d.wash} />
-      <ExplainerSection state={d.explainer} />
+      <MovesSection state={d.moves} finding={f("moves")} />
+      <TradeSection state={d.trade} finding={f("trade-anomaly")} />
+      <TradersSection state={d.traders} finding={f("traders")} />
+      <WashSection state={d.wash} finding={f("wash")} />
+      <ExplainerSection state={d.explainer} finding={f("explainer")} />
       <LiveSection />
+
+      <p className="muted eval-note" style={{ marginTop: "var(--s5)" }}>
+        Evaluation files: moves {fdate(str(d.moves.data, "generated_at"))}, orders {fdate(str(d.trade.data, "generated_at"))}, traders{" "}
+        {fdate(str(d.traders.data, "generated_at"))}, wash-like volume {fdate(str(d.wash.data, "generated_at"))}, explanations{" "}
+        {fdate(str(d.explainer.data, "generated_at"))}.
+      </p>
     </>
   );
 }

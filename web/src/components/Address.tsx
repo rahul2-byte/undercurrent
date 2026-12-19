@@ -21,8 +21,10 @@ export default function Address({ value, link = true }: { value: string; link?: 
         <Link className="addr-link mono" to={`/wallets/${value.toLowerCase()}`} title={`${value} (open wallet page)`}>
           {shorten(value)}
         </Link>
-        <button type="button" className="addr-copy" title="Copy address" aria-label="Copy address" onClick={copy}>
-          {copied ? "copied" : "copy"}
+        <button type="button" className={`addr-copy${copied ? " done" : ""}`} title={copied ? "Copied" : "Copy address"} aria-label={copied ? "Copied" : "Copy address"} onClick={copy}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+            {copied ? <path d="M2.5 7.5 5.5 10.5 11.5 3.5" /> : <path d="M4.5 4.5h7v7h-7zM9.5 4.5v-2h-7v7h2" />}
+          </svg>
         </button>
       </span>
     );
