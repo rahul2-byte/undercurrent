@@ -17,3 +17,5 @@ docs/labeling/wash_review_sample.csv
 # local
 .env
 *.log
+# early feasibility notes, kept on this machine only
+research/
