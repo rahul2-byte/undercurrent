@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { Calm, Shoreline } from "./components/Boat";
 import { useTitle } from "./components/Page";
+import { DEMO } from "./demo";
 import BoardPage from "./pages/Board";
 import EvaluationPage from "./pages/Evaluation";
 import GuidePage from "./pages/Guide";
@@ -134,6 +135,11 @@ export default function App() {
           </nav>
         )}
       </header>
+      {DEMO && (
+        <p className="demo-note">
+          <span>A saved copy of the site. The live board shows five past days played again, 8 to 12 December 2026. Wallet addresses are made up.</span>
+        </p>
+      )}
       <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<BoardPage />} />

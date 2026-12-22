@@ -9,6 +9,7 @@ import { Calm } from "../components/Boat";
 import Loading from "../components/Loading";
 import { useTitle } from "../components/Page";
 import { fmtCount, fmtPct0, fmtDelay, fmtDayMonth } from "../format";
+import { DEMO, request } from "../demo";
 import { useApi } from "../useApi";
 
 // The record of this run. Hits and failures are counted by the same rule, next to what the same
@@ -111,7 +112,7 @@ function Seal({ run }: { run: string }) {
         <path d="M8 1.5l5 2v4c0 3.4-2 5.8-5 7-3-1.2-5-3.6-5-7v-4z" />
         <path d="M5.8 8l1.6 1.6L10.4 6.5" />
       </svg>
-      All {fmtCount(data.posts)} posts checked just now: none was changed after it was written
+      All {fmtCount(data.posts)} posts checked{DEMO ? "" : " just now"}: none was changed after it was written
     </p>
   ) : (
     <p className="seal broken">Post {data.broken_at} does not match its fingerprint: the log was changed after it was written</p>
@@ -152,9 +153,10 @@ export default function BoardPage() {
     setParams(next, { replace: true, preventScrollReset: true });
   }
   const pickMarket = async (market: string) => {
-    const r = await fetch(`/api/live/threads?run=${encodeURIComponent(run)}&type=forecast&status=open&market=${encodeURIComponent(market)}`);
-    const found = r.ok ? ((await r.json()) as Thread[]) : [];
-    if (found[0]) update({ show: "open", thread: found[0].id });
+    const only = DEMO ? "limit=300" : `market=${encodeURIComponent(market)}`; // the demo has one saved list
+    const r = await request(`/api/live/threads?run=${encodeURIComponent(run)}&type=forecast&status=open&${only}`);
+    const found = r.ok ? ((await r.json()) as Thread[]).find((t) => t.market_id === market) : undefined;
+    if (found) update({ show: "open", thread: found.id });
     mail.current?.scrollIntoView({ block: "start" });
   };
   // On a phone the list and the thread take turns: opening one starts at its top.

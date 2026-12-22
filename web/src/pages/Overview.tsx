@@ -9,6 +9,7 @@ import MarketPicture from "../components/MarketPicture";
 import MarketStory from "../components/MarketStory";
 import { useTitle } from "../components/Page";
 import { fmtCount, fmtStatus, fmtUsd, fmtDate } from "../format";
+import { request } from "../demo";
 import { useApi } from "../useApi";
 
 // A market as a card: its picture, its question, how much was traded, how it ended and what the
@@ -28,7 +29,7 @@ function useMarketFacts(items: MarketSummary[]): Record<string, MarketFacts> {
     const ctrl = new AbortController();
     // A failed request leaves its fact unknown; the card then simply does not mention it.
     const get = async <T,>(path: string): Promise<T | null> => {
-      const r = await fetch(path, { signal: ctrl.signal }).catch(() => null);
+      const r = await request(path, { signal: ctrl.signal }).catch(() => null);
       return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null;
     };
     ids.split(",").forEach(async (id) => {

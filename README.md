@@ -107,6 +107,7 @@ uv run undercurrent fit-live-forecast    # the model behind the live predictions
 
 uv run undercurrent serve                # API on http://localhost:8000
 cd web && npm ci && npm run dev          # site on http://localhost:5173
+uv run python scripts/build_demo.py      # optional: a copy that needs no database, in web/dist-demo
 
 uv run undercurrent replay --from 2026-12-08 --to 2026-12-09 --speed 60   # watch the board on past trades
 uv run undercurrent live --quick --history-hours 24                       # or on the chain, now

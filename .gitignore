@@ -13,6 +13,7 @@ __pycache__/
 # web
 web/node_modules/
 web/dist/
+web/dist-demo/
 *.tsbuildinfo
 # an old review sheet that lists real wallets; never commit it
 docs/labeling/wash_review_sample.csv

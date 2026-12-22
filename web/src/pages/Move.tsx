@@ -11,6 +11,7 @@ import Term from "../components/Term";
 import { MoveChart } from "../components/TimeCharts";
 import UnusualTable from "../components/UnusualTable";
 import { fmtCents, fmtCount, fmtDate, fmtKept, fmtMinutes, fmtPct0, fmtPp, fmtSigned, fmtUsd, fmtUsdExact, fmtUtc } from "../format";
+import { NOT_FOUND } from "../demo";
 import { useApi } from "../useApi";
 
 // One detected move, told in order: what the price did (with its measurements beside it), what the
@@ -98,7 +99,7 @@ export default function MovePage() {
         </aside>
       </div>
 
-      {ex.error === "Not found" ? (
+      {ex.error === NOT_FOUND ? (
         <>
           <SectionHead title="Possible explanation" />
           <Calm title="No timeline for this move">We built timelines for every lasting move and the largest reverted ones. This move is in neither group.</Calm>

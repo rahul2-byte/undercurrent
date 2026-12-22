@@ -1,5 +1,6 @@
 // Fetch JSON from the API: once, or again and again with `every`. Passing null skips the request.
 import { useEffect, useState } from "react";
+import { DEMO, NOT_FOUND, request } from "./demo";
 
 export interface ApiState<T> {
   data: T | null;
@@ -37,8 +38,8 @@ export function useApi<T>(path: string | null, { every, keepPrevious = every !==
       ctrl?.abort();
       const mine = (ctrl = new AbortController());
       try {
-        const r = await fetch(url, { signal: mine.signal });
-        if (!r.ok) throw new Error(r.status === 404 ? "Not found" : `Request failed (${r.status})`);
+        const r = await request(url, { signal: mine.signal });
+        if (!r.ok) throw new Error(r.status === 404 ? NOT_FOUND : `Request failed (${r.status})`);
         const data = (await r.json()) as T;
         setSettled({ path: url, data, error: null });
       } catch (e) {
@@ -46,7 +47,7 @@ export function useApi<T>(path: string | null, { every, keepPrevious = every !==
         const error = e instanceof Error ? e.message : "Request failed";
         setSettled((s) => ({ path: url, data: s?.path === url ? s.data : null, error }));
       }
-      if (every && !done && !document.hidden && ctrl === mine) timer = setTimeout(load, every);
+      if (every && !DEMO && !done && !document.hidden && ctrl === mine) timer = setTimeout(load, every);
     }
 
     function onVisibility() {
@@ -55,7 +56,7 @@ export function useApi<T>(path: string | null, { every, keepPrevious = every !==
     }
 
     void load();
-    if (every) document.addEventListener("visibilitychange", onVisibility);
+    if (every && !DEMO) document.addEventListener("visibilitychange", onVisibility);
     return () => {
       done = true;
       clearTimeout(timer);

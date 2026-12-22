@@ -8,6 +8,9 @@ import "./styles.css";
 import "./pages.css";
 import "./data.css";
 import App from "./App";
+import { DEMO } from "./demo";
+
+if (DEMO) document.documentElement.dataset.demo = "";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

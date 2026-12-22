@@ -1424,3 +1424,23 @@ a:has(.graph-label) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* The public demo runs on saved answers (src/demo.ts): what needs the database is not shown. */
+.demo-note {
+  margin: 0;
+  background: var(--w1);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 14px;
+}
+.demo-note span {
+  display: block;
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 8px var(--gutter);
+}
+[data-demo] :is(.site-search, .controls select, .controls input, .controls .check, .pager button, [aria-label="Bar size"]) {
+  display: none;
+}
+[data-demo] .theme-toggle {
+  margin-left: auto;
+}
