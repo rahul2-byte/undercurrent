@@ -112,7 +112,15 @@ uv run undercurrent replay --from 2026-12-08 --to 2026-12-09 --speed 60   # watc
 uv run undercurrent live --quick --history-hours 24                       # or on the chain, now
 ```
 
-`uv run undercurrent --help` lists the rest: the move explainer (`fetch-gkg`, then `explain`) and the rebuilt order model (`scripts/unseen_test.py run`, then `score-premove` and `forecast-moves`).
+The move explainer is `uv run undercurrent fetch-gkg` (hours, resumable), then `explain`. The clean test on six unseen weeks, and the rebuilt order model and move forecast that come out of it, need those weeks first (about 8 GB more):
+
+```bash
+uv run scripts/download_data.py --data-dir data/unseen --window autumn_2026 2026-09-01 2026-10-15
+UNDERCURRENT_DATA=data/unseen uv run undercurrent build-warehouse
+UNDERCURRENT_DATA=data/unseen uv run undercurrent detect-moves
+uv run scripts/unseen_test.py inputs && uv run scripts/unseen_test.py run
+uv run undercurrent score-premove && uv run undercurrent forecast-moves
+```
 
 Run times are from the author's laptop on the full data; the commands print progress and write nothing half-finished (temp file, then rename).
 

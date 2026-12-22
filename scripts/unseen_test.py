@@ -2,11 +2,11 @@
 
   uv run scripts/unseen_test.py inputs     build the inputs for the old and the new data folder
   uv run scripts/unseen_test.py rehearse   the same code on old data only, to find bugs
-  (scripts/tape_net.py tape, then score)   the neural network's scores, optional
   uv run scripts/unseen_test.py run        the test itself; refuses to run twice without --again
 
 UNDERCURRENT_DATA is the main data folder; the unseen window is in its `unseen` subfolder and needs
-`build-warehouse` and `detect-moves` first (run those with UNDERCURRENT_DATA=<data>/unseen).
+`build-warehouse` and `detect-moves` first (run those with UNDERCURRENT_DATA=<data>/unseen). The
+neural network in the published result was made with code kept under the tag `full-research`.
 """
 
 from __future__ import annotations
