@@ -12,6 +12,7 @@ from conftest import B
 from test_moves_api import write_moves
 
 from undercurrent import config
+from undercurrent.trades.core import V2_FROM_TS
 from undercurrent.trades.run import SCORES_SCHEMA
 
 
@@ -115,3 +116,39 @@ def test_eval_endpoint(scored_client):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"test": {"orders": 5}}))
     assert scored_client.get("/api/eval/trade-anomaly").json()["test"]["orders"] == 5
+
+
+def write_premove(rows):
+    """The rebuilt model's file: the same rows with its probability, the old one kept."""
+    schema = SCORES_SCHEMA.append(pa.field("prob_first", pa.float64()))
+    pq.write_table(pa.Table.from_pylist(rows, schema=schema), config.premove_scores_path())
+
+
+def test_premove_list_uses_the_rebuilt_model_when_it_exists(scored_client):
+    c = scored_client
+    old = c.get("/api/unusual-trades?model=b").json()
+    assert old["premove_model"] == "first" and old["from_ts"] is None
+    late = [{**order("m2", V2_FROM_TS + 60 * i, b=p, window="recent_2026", split="test"),
+             "prob_first": q} for i, (p, q) in enumerate([(0.2, 0.9), (0.7, 0.1)])]
+    write_premove(late)
+    new = c.get("/api/unusual-trades?model=b&window=election_2024").json()
+    assert new["premove_model"] == "rebuilt" and new["from_ts"] == V2_FROM_TS
+    got = [(round(x["prob_b"], 3), x["prob_first"]) for x in new["items"]]
+    assert got == [(0.7, 0.1), (0.2, 0.9)]
+    # the unusual list stays on the full file; a market without rebuilt scores keeps the old ones
+    assert c.get("/api/unusual-trades?model=a").json()["total"] == 7
+    m2 = c.get("/api/markets/m2/unusual-trades?model=b").json()["orders"]
+    assert [round(x["prob_b"], 3) for x in m2] == [0.7, 0.2]
+    m1 = c.get("/api/markets/m1/unusual-trades?model=b").json()["orders"]
+    assert round(m1[0]["prob_b"], 3) == 0.95 and m1[0]["prob_first"] is None
+    # this move lies before the rebuilt file, so its orders come from the first model
+    d = c.get("/api/moves/aaaa000000000001").json()
+    assert [round(x["prob_b"], 3) for x in d["pre_move_orders"]] == [0.90, 0.50]
+
+
+def test_premove_eval_endpoint(client):
+    assert client.get("/api/eval/premove").status_code == 404
+    path = config.premove_eval_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"orders": 3}))
+    assert client.get("/api/eval/premove").json() == {"orders": 3}

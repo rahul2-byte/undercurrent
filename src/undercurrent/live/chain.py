@@ -84,7 +84,7 @@ class HttpTransport:
 
     def __call__(self, url: str, payload: bytes, timeout: float) -> dict:
         parts = urlsplit(url)
-        headers = {"Content-Type": "application/json", "User-Agent": "undercurrent/0.1",
+        headers = {"Content-Type": "application/json", "User-Agent": "python-client",
                    "Accept-Encoding": "gzip"}  # log answers shrink about tenfold
         while True:
             connection = self._open.pop(url, None)

@@ -184,6 +184,7 @@ export interface UnusualOrder {
   split: "train" | "embargo" | "val" | "test";
   score_a: number; // percentile (0-1) of the Isolation Forest anomaly score
   prob_b: number; // calibrated probability that a same-direction information move follows within 6 h
+  prob_first?: number | null; // the first model's value, where prob_b is the rebuilt model's
   reasons: string[];
 }
 
@@ -197,7 +198,16 @@ export interface UnusualPage {
   limit: number;
   offset: number;
   model: "a" | "b";
+  premove_model?: "first" | "rebuilt"; // rebuilt: only orders later than its training data
+  from_ts?: number | null;
   items: UnusualOrderRow[];
+}
+
+// Both pre-move models on every order after the rebuilt one's training data.
+export interface PremoveEval {
+  orders: number;
+  base_rate: number;
+  scores: Record<"v2" | "original", { pr_auc: number; precision_top_1pct: number; pr_auc_ci95: [number, number] }>;
 }
 
 export interface MarketUnusual {

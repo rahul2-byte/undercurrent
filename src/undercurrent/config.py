@@ -183,5 +183,24 @@ def live_dir() -> Path:
     return data_dir() / "live"
 
 
+def premove_scores_path() -> Path:
+    """The rebuilt model's score for every order after its training data (`score-premove`)."""
+    return derived_dir() / "premove_scores.parquet"
+
+
+def live_forecast_eval_path() -> Path:
+    """How the live forecast does on later orders, written by `fit-live-forecast`."""
+    return derived_dir() / "eval" / "live_forecast_eval.json"
+
+
+def premove_eval_path() -> Path:
+    return derived_dir() / "eval" / "premove_eval.json"
+
+
+def block_times_eval_path() -> Path:
+    """How wrong the source's times were, and are after `fix-block-times`."""
+    return derived_dir() / "eval" / "block_times.json"
+
+
 def chain_eval_path() -> Path:
     return derived_dir() / "eval" / "chain_eval.json"

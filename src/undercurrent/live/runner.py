@@ -56,6 +56,7 @@ from undercurrent.live.engine_warm import (
     open_warehouse,
     order_threshold,
 )
+from undercurrent.live.forecast import Forecaster
 from undercurrent.live.store import MIN_FREE_GB, Store, check_free_disk
 from undercurrent.live.types import TradeBatch
 
@@ -318,7 +319,7 @@ class _Stop:
 
 
 def run_live(
-    name: str = "live", *, quick: bool = False, fresh: bool = False,
+    name: str = "live", *, quick: bool = False, fresh: bool = False, history_hours: float = 0,
     retention_days: float = RETENTION_DAYS, source_factory: Callable | None = None,
     min_free_gb: float = MIN_FREE_GB, checkpoint_every_s: float = CHECKPOINT_EVERY_S,
     status_every_s: float | None = None, log=print,
@@ -333,12 +334,12 @@ def run_live(
     stop = threading.Event()
     with file_lock(config.live_dir() / "follower.lock", "a chain follower"), \
             file_lock(directory / "run.lock", f"run '{name}'"):
-        return _run(name, directory, quick, fresh, retention_days, source_factory, stop,
-                    min_free_gb, checkpoint_every_s, status_every_s, log)
+        return _run(name, directory, quick, fresh, history_hours, retention_days, source_factory,
+                    stop, min_free_gb, checkpoint_every_s, status_every_s, log)
 
 
-def _run(name, directory, quick, fresh, retention_days, source_factory, stop, min_free_gb,
-         checkpoint_every_s, status_every_s, log) -> dict:
+def _run(name, directory, quick, fresh, history_hours, retention_days, source_factory, stop,
+         min_free_gb, checkpoint_every_s, status_every_s, log) -> dict:
     from threadpoolctl import threadpool_limits
 
     meta = read_meta(directory)
@@ -353,6 +354,9 @@ def _run(name, directory, quick, fresh, retention_days, source_factory, stop, mi
             p.unlink()
         meta = {}
     engine: Engine | None = store.load_checkpoint()
+    forecaster = Forecaster.load()
+    if forecaster is None:
+        log("note: no live forecast model; run `undercurrent fit-live-forecast` for predictions")
     source = (source_factory or _default_source)(stop)
     models_path = config.models_dir() / "trade_models.joblib"
     models = joblib.load(models_path) if models_path.exists() else None
@@ -360,7 +364,7 @@ def _run(name, directory, quick, fresh, retention_days, source_factory, stop, mi
         log(f"warning: {models_path} not found; orders are not scored")
 
     if meta.get("start_block") is None:
-        meta = _new_start(source, quick)
+        meta = _new_start(source, quick, history_hours)
     elif quick and meta["mode"] != "quick":
         log("note: --quick only applies to a new run; this one goes on catching up "
             "(--fresh starts over)")
@@ -383,11 +387,12 @@ def _run(name, directory, quick, fresh, retention_days, source_factory, stop, mi
         try:
             if engine is None:
                 store.reset()  # nothing durable to continue from: start at the same block again
-                engine = _build_engine(meta, store, models, info, scores, record_dir, log)
+                engine = _build_engine(meta, store, models, info, scores, record_dir, log,
+                                       forecaster)
                 engine.checkpoint()
             else:
                 engine.attach(store, models=models, info=info, scores=scores,
-                              record_dir=record_dir)
+                              record_dir=record_dir, forecaster=forecaster)
                 log(f"resuming after block {engine.last_block:,}")
             engine.lag = lambda to_ts: max(0.0, time.time() - offset - to_ts)
             fills0 = engine.counters["fills"]
@@ -459,20 +464,25 @@ def _run(name, directory, quick, fresh, retention_days, source_factory, stop, mi
     return summary
 
 
-def _new_start(source, quick: bool) -> dict:
-    """Where a new run begins, and how much of the past it will not have."""
+def _new_start(source, quick: bool, history_hours: float = 0) -> dict:
+    """Where a new run begins, and how much of the past it will not have. `history_hours` moves a
+    quick start back in time: the live forecast's inputs look back 24 hours."""
     block, ts = warehouse_end()
     if not quick:
         return {"mode": "catch_up", "start_block": block + 1, "start_ts": ts + 1,
                 "data_end_ts": ts, "full_history_ts": None, "catchup_spans": []}
     head = int(source.client.confirmed_head())
+    if history_hours:  # a guess from the pace of the last 1,000 blocks, good to a few minutes
+        now = int(source.client.block_timestamp(head))
+        pace = (now - int(source.client.block_timestamp(head - 1_000))) / 1_000
+        head = max(block + 1, head - int(history_hours * 3600 / pace))
     start_ts = int(source.client.block_timestamp(head))
     gap = head - block - 1 > LIVE_BLOCKS
     return {"mode": "quick", "start_block": head, "start_ts": start_ts, "data_end_ts": ts,
             "full_history_ts": start_ts + FULL_HISTORY_S if gap else None, "catchup_spans": []}
 
 
-def _build_engine(meta, store, models, info, scores, record_dir, log) -> Engine:
+def _build_engine(meta, store, models, info, scores, record_dir, log, forecaster) -> Engine:
     start_block, start_ts = meta["start_block"], meta["start_ts"]
     if meta["mode"] == "quick":
         log(f"quick start at block {start_block:,}: the warehouse ends "
@@ -491,7 +501,8 @@ def _build_engine(meta, store, models, info, scores, record_dir, log) -> Engine:
                          cache_dir=None, log=log)
     release_memory()
     engine = LiveEngine(warm, start_ts, store, models=models, info=info, scores=scores,
-                        config=cfg, record_dir=record_dir, first_block=start_block)
+                        config=cfg, record_dir=record_dir, first_block=start_block,
+                        forecaster=forecaster)
     engine.metadata = "chain"
     return engine
 

@@ -1,5 +1,6 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
-`score-wallets`, `score-wallets-adjusted`, `forecast-moves`, the explainer commands
+`fix-block-times`, `score-wallets`, `score-wallets-adjusted`, `forecast-moves`,
+`score-premove`, the explainer commands
 (`build-evidence`, `fetch-news`, `fetch-gkg`, `match-news`, `explain-rules`, `explain-moves`,
 `eval-explainer`), the live ones (`live`, `replay`, `eval-live`, `check-drift`,
 `retrain-trades`), the chain commands (`chain-check`, `chain-tail`) and `serve`.
@@ -19,6 +20,9 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="undercurrent", description="Undercurrent tools")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("build-warehouse", help="build data/warehouse.duckdb from the raw parquet files")
+    sub.add_parser("fix-block-times", help="replace the 2024 trades' wrong times with real block "
+                                           "times from the chain (about 10 minutes; run it before "
+                                           "build-warehouse)")
     dm = sub.add_parser(
         "detect-moves", help="find price moves; writes data/derived/moves.parquet (then evaluates)"
     )
@@ -37,6 +41,9 @@ def main(argv: list[str] | None = None) -> None:
     st.add_argument("--keep-work", action="store_true", help="keep data/derived/trade_work/")
     sub.add_parser("forecast-moves", help="chance of a price move within 6 h, on orders after "
                    "the model's correction period; writes data/derived/move_forecast.parquet")
+    pm = sub.add_parser("score-premove", help="the rebuilt model's score for every order after its "
+                                              "training data, for the orders page")
+    pm.add_argument("--workers", type=int, default=3, help="worker processes (at most 4)")
     dw = sub.add_parser(
         "detect-wash",
         help="find wash-like volume and linked wallets; writes data/derived/wash_*.parquet",
@@ -127,9 +134,13 @@ def main(argv: list[str] | None = None) -> None:
     start.add_argument("--quick", action="store_true",
                        help="a new run starts at the head instead; it has no recent history, so "
                             "it scores little for hours and marks alerts as limited")
+    lv.add_argument("--history-hours", type=float, default=0,
+                    help="with --quick: start this far back, so predictions have their history "
+                         "(24 is enough; about 2 hours of catching up)")
     lv.add_argument("--fresh", action="store_true", help="delete the run and start over")
     lv.add_argument("--retention-days", type=float, default=30,
                     help="how long trade files are kept (about 100 MB a day)")
+    sub.add_parser("fit-live-forecast", help="train the forecast the live engine publishes")
     cd = sub.add_parser("check-drift", help="compare recent live or replayed orders with the "
                                             "training period; writes derived/eval/drift.json")
     cd.add_argument("--run", default=None, help="run with recorded orders (default: the newest)")
@@ -168,6 +179,12 @@ def main(argv: list[str] | None = None) -> None:
             res = evaluate(workers=args.workers)
             print(f"evaluation written to {config.moves_eval_path()} "
                   f"({res['runtime_seconds']} s)")
+    elif args.command == "fix-block-times":
+        import json
+
+        from undercurrent.warehouse.block_times import fix
+
+        print(json.dumps(fix(log=lambda m: print(m, flush=True)), indent=1))
     elif args.command == "evaluate-moves":
         from undercurrent.moves.evaluate import evaluate
 
@@ -187,6 +204,13 @@ def main(argv: list[str] | None = None) -> None:
         from undercurrent.trades.forecast import build
 
         print(json.dumps(build(log=lambda m: print(m, flush=True)), indent=1))
+    elif args.command == "score-premove":
+        import json
+
+        from undercurrent.trades.premove import build
+
+        print(json.dumps(build(workers=args.workers, log=lambda m: print(m, flush=True)),
+                         indent=1))
     elif args.command == "detect-wash":
         import json
 
@@ -297,6 +321,7 @@ def main(argv: list[str] | None = None) -> None:
 
         try:
             summary = run_live(args.name, quick=args.quick, fresh=args.fresh,
+                               history_hours=args.history_hours,
                                retention_days=args.retention_days,
                                log=lambda m: print(m, flush=True))
         except RunnerError as err:
@@ -304,6 +329,10 @@ def main(argv: list[str] | None = None) -> None:
         except KeyboardInterrupt:
             raise SystemExit("aborted; the last saved checkpoint stays") from None
         print(json.dumps(summary, indent=2))
+    elif args.command == "fit-live-forecast":
+        from undercurrent.live.forecast import fit
+
+        fit(log=lambda m: print(m, flush=True))
     elif args.command == "check-drift":
         from undercurrent.live.drift import check_drift
 

@@ -1,5 +1,9 @@
 # Order markouts and trader scores
 
+> **The 2024 clock.** The tables below were measured before the source's wrong 2024 timestamps were
+> repaired. The repaired headline numbers are in the README and on the Results page, and
+> [decision 0020](../decisions/0020-real-block-times.md) compares the two. No conclusion changed.
+
 Code: `src/undercurrent/wallets/`. Command: `uv run undercurrent score-wallets` (5.8 minutes, peak 5.4 GB with
 3 workers, on the full data; every order is processed, nothing is sampled). Outputs in `data/derived/`:
 `order_markouts.parquet` (one row per taker order, sorted by wallet), `wallet_scores.parquet` (one row per wallet

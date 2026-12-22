@@ -85,7 +85,25 @@ wallet costs nothing.
 - **Move detector:** the variant found more planted jumps but raised lasting false alarms, so it is not adopted ([0017](0017-second-trigger-for-moves.md)).
 - **Trader ranking:** the learned ranking beat both rivals, but mostly through the price level at which wallets buy. It is not shipped, and the project's older claim about lasting skill had to be cut back ([0018](0018-trader-ranking.md)).
 
+### Second run, for the corrected 2024 clock
+The training data held 2024 trades with wrong times ([0020](0020-real-block-times.md)). Same recipe,
+same rules and same weeks, trained again on the corrected data (22 December 2026):
+
+| PR-AUC | Frozen | Forward |
+|---|---|---|
+| Original recipe | 0.0379 | 0.0288 |
+| **New recipe** | **0.0659** (0.057 to 0.074) | **0.0640** (0.047 to 0.082) |
+| New, market inputs only | 0.0660 | 0.0612 |
+| Neural network | 0.0626 | 0.0608 |
+| Blend of trees and network | 0.0670 | 0.0675 |
+| Any move coming | 0.919 | 0.913 |
+
+All verdicts stay. The blend's small lead in the forward test is now within noise. This is a repair,
+not a second look: nothing was chosen from it. The site shows this run.
+
 ### Checked afterwards (not part of the locked test)
+These checks were also run again on the corrected data; no answer changed by more than 0.008.
+
 `scripts/move_coming_check.py`, on the same frozen weeks. It explains the result; it chose nothing.
 
 - **Does the planned end time leak?** It comes from a later snapshot and is only used when it fits the date in the market's name. Without it the order model scores 0.067 instead of 0.068, and the move forecast 0.903 instead of 0.919. The results do not rest on it.

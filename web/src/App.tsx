@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-ro
 import { Shoreline } from "./components/Boat";
 import Brand from "./components/Brand";
 import ThemeToggle from "./components/ThemeToggle";
+import BoardPage from "./pages/Board";
 import EvaluationPage from "./pages/Evaluation";
 import GuidePage from "./pages/Guide";
 import LivePage from "./pages/Live";
@@ -18,19 +19,21 @@ import WalletsPage from "./pages/Wallets";
 import WashPage from "./pages/Wash";
 import WashClusterPage from "./pages/WashCluster";
 
-// Two rows, as on a prediction market: what the project says on top, the data to look through below.
-const RESEARCH: [string, string][] = [
-  ["/evaluation", "Results"],
-  ["/guide", "Guide"],
+// The site has two halves: what the system does right now, and the research that says how far to trust
+// it. The top row switches between them; the row below holds the pages of the half you are in.
+const LIVE: [string, string][] = [
+  ["/", "Predictions"],
+  ["/live", "All alerts"],
 ];
-const DATA: [string, string][] = [
-  ["/", "Overview"],
+const RESEARCH: [string, string][] = [
+  ["/research", "Overview"],
+  ["/evaluation", "Results"],
   ["/markets", "Markets"],
   ["/moves", "Price moves"],
   ["/unusual", "Orders"],
   ["/wallets", "Traders"],
   ["/wash", "Wash-like volume"],
-  ["/live", "Live"],
+  ["/guide", "Guide"],
 ];
 
 const links = (items: [string, string][]) =>
@@ -65,6 +68,7 @@ function Search() {
 export default function App() {
   const { pathname, hash } = useLocation();
   const tabs = useRef<HTMLElement>(null);
+  const live = LIVE.some(([to]) => to === pathname);
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0, behavior: "instant" });
     // On a phone the row of tabs scrolls sideways: keep the current one in view.
@@ -85,19 +89,25 @@ export default function App() {
             <Brand />
             Undercurrent
           </Link>
-          <Search />
-          <nav className="top-links" aria-label="The research">
-            {links(RESEARCH)}
+          <nav className="halves" aria-label="Main">
+            <Link to="/" className={live ? "on" : ""} aria-current={live ? "true" : undefined}>
+              Live
+            </Link>
+            <Link to="/research" className={live ? "" : "on"} aria-current={live ? undefined : "true"}>
+              Research
+            </Link>
           </nav>
+          <Search />
           <ThemeToggle />
         </div>
-        <nav className="tabs-row" aria-label="The data" ref={tabs}>
-          {links(DATA)}
+        <nav className="tabs-row" aria-label={live ? "Live" : "Research"} ref={tabs}>
+          {links(live ? LIVE : RESEARCH)}
         </nav>
       </header>
       <main id="main" tabIndex={-1}>
         <Routes>
-          <Route path="/" element={<OverviewPage />} />
+          <Route path="/" element={<BoardPage />} />
+          <Route path="/research" element={<OverviewPage />} />
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/live" element={<LivePage />} />
           <Route path="/markets" element={<MarketsPage />} />

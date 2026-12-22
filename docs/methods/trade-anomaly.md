@@ -1,5 +1,9 @@
 # Trade anomaly model
 
+> **The 2024 clock.** The tables below were measured before the source's wrong 2024 timestamps were
+> repaired. The repaired headline numbers are in the README and on the Results page, and
+> [decision 0020](../decisions/0020-real-block-times.md) compares the two. No conclusion changed.
+
 Code: `src/undercurrent/trades/`. Command: `uv run undercurrent score-trades` (about 13 minutes, peak
 5.5 GB with 3 workers, on the full data). Outputs: `data/derived/trade_scores.parquet` (one row per
 order), `eval/trade_anomaly_eval.json` (every number below), `models/trade_models.joblib`.

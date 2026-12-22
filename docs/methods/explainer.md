@@ -1,5 +1,9 @@
 # Move explainer
 
+> **The 2024 clock.** The tables below were measured before the source's wrong 2024 timestamps were
+> repaired. [Decision 0020](../decisions/0020-real-block-times.md) has the headline numbers after
+> the repair: 19.5% against 13.1% instead of 19.0% against 13.2%. No conclusion changed.
+
 Code: `src/undercurrent/explain/` (packs, timeline, rules, grounding, LLM, evaluation) and
 `src/undercurrent/news/` (queries, relevance, the GKG title index, matching, and the older DOC API client).
 Outputs in `data/derived/explain/`, `data/derived/news/` and `data/derived/eval/explainer_eval.json`. Choices:

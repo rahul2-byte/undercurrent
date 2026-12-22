@@ -129,7 +129,7 @@ export default function LivePage() {
 
   return (
     <>
-      <PageHead title="Live">
+      <PageHead title="All alerts">
         <Caveat />
       </PageHead>
       {lost && (

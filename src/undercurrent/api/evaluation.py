@@ -62,6 +62,9 @@ _SCRIPT_RESULTS = {
     "unseen": ("unseen_eval", "scripts/unseen_test.py run"),
     "move-coming": ("move_coming_check", "scripts/move_coming_check.py"),
     "move-variant": ("move_variant_eval", "scripts/eval_move_variant.py"),
+    "block-times": ("block_times", "undercurrent fix-block-times"),
+    "live-forecast": ("live_forecast_eval", "undercurrent fit-live-forecast"),
+    "live-record": ("live_record_eval", "scripts/live_record.py"),
 }
 
 
@@ -84,6 +87,24 @@ def unseen_eval() -> dict:
 def move_coming_eval() -> dict:
     """What the move forecast knows beyond the timetable."""
     return _script_result("move-coming")
+
+
+@router.get("/eval/block-times")
+def block_times_eval() -> dict:
+    """How wrong the source's 2024 clock was, and is after the repair (decision 0020)."""
+    return _script_result("block-times")
+
+
+@router.get("/eval/live-forecast")
+def live_forecast_eval() -> dict:
+    """The live forecast on later orders, on the board's own terms (decision 0021)."""
+    return _script_result("live-forecast")
+
+
+@router.get("/eval/live-record")
+def live_record_eval() -> dict:
+    """The whole live loop on six replayed days: what the board said and what happened."""
+    return _script_result("live-record")
 
 
 @router.get("/eval/move-variant")

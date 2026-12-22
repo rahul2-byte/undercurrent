@@ -69,3 +69,16 @@ def test_empty_range_is_refused(data_dir):
     write_warehouse(data_dir, [_trade(S + 10, "quiet", "0x1", "0x2", "token1", 0.5, 1.0, 2.0)])
     with pytest.raises(RuntimeError):
         WarehouseReplay(S + 1000, S + 2000)
+
+
+def test_the_replay_ends_where_the_data_ends(data_dir):
+    """A later end would close open predictions without a single trade to judge them by."""
+    trades = synthetic_trades()
+    write_warehouse(data_dir, trades)
+    src = WarehouseReplay(S, S + 30 * 86_400)
+    newest = max(b.to_ts for b in src.batches())
+    assert src.end_ts == newest + 1
+    src.close()
+    early = WarehouseReplay(S, S + 3600)
+    assert early.end_ts <= S + 3600
+    early.close()

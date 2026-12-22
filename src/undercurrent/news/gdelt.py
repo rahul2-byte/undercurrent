@@ -34,7 +34,7 @@ MAX_RECORDS = 250  # the API maximum
 BACKOFF_START_S = 30.0
 MAX_BACKOFF_S = 120.0
 MAX_RETRIES_429 = 5
-USER_AGENT = "undercurrent-research/0.1 (local portfolio project)"
+USER_AGENT = "research-client/0.1"
 
 
 def fmt_dt(ts: int) -> str:

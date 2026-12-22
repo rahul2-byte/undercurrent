@@ -203,8 +203,9 @@ main,
   display: flex;
   align-items: center;
   gap: var(--s1);
-  flex: 0 1 420px;
+  flex: 0 1 360px;
   height: 40px;
+  margin-left: auto;
   padding: 0 12px;
   border-radius: 10px;
   background: var(--panel);
@@ -224,12 +225,29 @@ main,
   background: none;
   font-size: 15px;
 }
-.top-links {
+/* The two halves of the site */
+.halves {
   display: flex;
-  gap: var(--s3);
-  margin-left: auto;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--panel);
 }
-.top-links a,
+.halves a {
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+  line-height: 32px;
+  text-decoration: none;
+}
+.halves a:hover {
+  color: var(--text);
+}
+.halves a.on {
+  background: var(--blue);
+  color: var(--on-blue);
+}
 .tabs-row a {
   color: var(--text);
   font-weight: 500;
@@ -237,8 +255,6 @@ main,
   white-space: nowrap;
   transition: color 120ms var(--ease);
 }
-.top-links a:hover,
-.top-links a.active,
 .tabs-row a:hover {
   color: var(--blue);
 }
@@ -1383,9 +1399,8 @@ a:has(.graph-label) {
   .site-search {
     display: none; /* the Markets page has its own */
   }
-  .top-links {
-    gap: var(--s2);
-    font-size: 14px;
+  button.theme-toggle {
+    margin-left: auto;
   }
   .tabs-row {
     gap: var(--s3);

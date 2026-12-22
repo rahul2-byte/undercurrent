@@ -43,6 +43,7 @@ from undercurrent.live.engine_state import (
     window_of,
 )
 from undercurrent.live.engine_warm import ORDER_USD_FLOOR, Warm
+from undercurrent.live.threads import ThreadBook
 from undercurrent.live.types import TradeBatch
 from undercurrent.moves.core import MoveParams
 
@@ -85,12 +86,13 @@ class Engine:
     """State plus the code that advances it. `store`, `models`, `info` and `scores` are services
     that are not part of the state (they are attached again after a restart)."""
 
-    _SERVICES = ("store", "info", "scores", "scorer", "lag", "record_dir", "on_minute")
+    _SERVICES = ("store", "info", "scores", "scorer", "forecaster", "lag", "record_dir",
+                 "on_minute")
 
     def __init__(
         self, warm: Warm, start_ts: int, store, *, models=None, info=None, scores=None,
         config: EngineConfig | None = None, record_dir: Path | None = None,
-        first_block: int | None = None,
+        first_block: int | None = None, forecaster=None,
     ) -> None:
         self.cfg = config or EngineConfig()
         self.start_ts = start_ts
@@ -104,6 +106,7 @@ class Engine:
         self.wallets = warm.wallets
         self.moves = engine_moves.MoveTracker(self.cfg.move_params)
         self.wash = engine_wash.WashBook(min_alert_usd=self.cfg.wash_min_usd)
+        self.threads = ThreadBook()
         self.clock = start_ts
         self.closed = start_ts // MINUTE * MINUTE
         # None until the first batch, if the caller did not say where the warm state ends
@@ -117,12 +120,17 @@ class Engine:
         self._since_health = [0, 0.0]  # fills, seconds
         self._record: list[pa.Table] = []
         self._checkpoint_due = False
-        self.attach(store, models=models, info=info, scores=scores, record_dir=record_dir)
+        self.attach(store, models=models, info=info, scores=scores, record_dir=record_dir,
+                    forecaster=forecaster)
         self._register_known_moves()
 
-    def attach(self, store, *, models=None, info=None, scores=None, record_dir=None) -> None:
+    def attach(self, store, *, models=None, info=None, scores=None, record_dir=None,
+               forecaster=None) -> None:
         self.store, self.info, self.scores = store, info, scores
         self.scorer = engine_orders.Scorer(models)
+        self.forecaster = forecaster  # None: no predictions, everything else works
+        if "threads" not in self.__dict__:  # a checkpoint from before there were threads
+            self.threads = ThreadBook()
         self.record_dir = record_dir
         self.lag = None  # callable(to_ts) -> seconds behind the source
         self.on_minute = None  # callable(boundary), used by the evaluation
@@ -311,9 +319,11 @@ class Engine:
         self.moves.run_due(self.by_id, cutoff, now)
         if cutoff // HOUR > prev // HOUR:
             self._close_hour(prev, cutoff, now)
-        for row in [*self.moves.drain(), *self.wash.drain()]:
+        changed = self.moves.drain()
+        for row in [*changed, *self.wash.drain()]:
             self._publish(row, now)
         self._expire(now)
+        self._tell(changed, now)
         self.closed = cutoff
         self.counters["detector_runs"] = self.moves.detector_runs
         self.store.health(cutoff, self._since_health[0], self.lag(now) if self.lag else 0.0,
@@ -324,7 +334,23 @@ class Engine:
         if self.on_minute:
             self.on_minute(cutoff)
 
+    def _tell(self, moves: list[dict], now: int) -> None:
+        """Settle the threads with this minute's moves, then publish new forecasts. In this
+        order, so that a forecast is never opened on a move the engine has just seen."""
+        res, self.scored = self.scored, None
+        if self.forecaster is None:
+            return
+        for row in moves:
+            m = self.by_id.get(row["market_id"])
+            if m is not None and m.focus:
+                self.threads.on_move(row, self.store, now)
+        if res is not None:
+            self.threads.look(res, self.moves, self.forecaster, self.store, now)
+        self.threads.tick(self.by_id, self.store, now)
+        self.counters["markets_watched"] = len(self.threads.watched)
+
     def _score(self, now: int) -> None:
+        self.scored = None
         if not self.pending:
             return
         todo, self.pending = list(self.pending.values()), {}
@@ -334,7 +360,7 @@ class Engine:
             m.trim_orders()
         if res is None:
             return
-        c = res["cols"]
+        c, self.scored = res["cols"], res
         self.counters["orders_scored"] += len(c["ts"])
         if self.record_dir is not None:
             self._record_orders(res)
@@ -343,10 +369,12 @@ class Engine:
         for i in hit.tolist():
             trader = self.scores.lookup(wallet_id(res["taker"][i]), now) if self.scores else None
             a = engine_orders.alert_of(res, i, self.cfg.order_threshold, trader)
-            self._publish({
-                "id": a["id"], "type": "order", "market_id": res["markets"][i].mid,
-                "created_ts": now, "event_ts": int(c["ts"][i]), "updated_ts": now,
-                "status": "final", "severity": a["severity"], "payload": a["payload"]}, now)
+            row = {"id": a["id"], "type": "order", "market_id": res["markets"][i].mid,
+                   "created_ts": now, "event_ts": int(c["ts"][i]), "updated_ts": now,
+                   "status": "final", "severity": a["severity"], "payload": a["payload"]}
+            self._publish(row, now)
+            if self.forecaster is not None and res["markets"][i].focus:
+                self.threads.on_order(row, self.store, now)
             self.counters["alerts_order"] += 1
 
     # --- markets that are not named yet -------------------------------------------------------

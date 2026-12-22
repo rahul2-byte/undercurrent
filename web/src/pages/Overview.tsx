@@ -50,7 +50,7 @@ function FindingCard({ f }: { f: Finding }) {
 }
 
 export default function OverviewPage() {
-  useTitle(null);
+  useTitle("Research");
   const { data, error, loading } = useApi<Overview>("/api/overview");
   const list = findings(useEvalData());
   const top = data?.top_markets ?? [];
@@ -153,7 +153,7 @@ export default function OverviewPage() {
           </div>
           <div>
             <dt>Known limits</dt>
-            <dd>The source has five stretches of 7 to 11 hours in late 2024 with no trades. How often the wash rule is right on real data has not been measured.</dd>
+            <dd>How often the wash rule is right on real data has not been measured, and the news rules explain few moves. The 2024 clock of the source was wrong and had to be repaired.</dd>
           </div>
         </dl>
       </section>

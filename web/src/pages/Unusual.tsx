@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import type { UnusualPage } from "../api";
+import type { PremoveEval, UnusualPage } from "../api";
 import { Calm } from "../components/Boat";
 import Loading from "../components/Loading";
 import { PageHead, Pager } from "../components/Page";
 import FindingNote from "../components/FindingNote";
 import Term from "../components/Term";
 import UnusualTable from "../components/UnusualTable";
+import { fpct } from "../components/eval/evalutil";
+import { fmtDate } from "../format";
 import { useApi } from "../useApi";
 import "../data.css";
 
@@ -14,7 +16,9 @@ const PAGE = 50;
 
 // The feed of scored orders. Model toggle: "Unusual" ranks by Model A (an Isolation Forest, how
 // atypical the order is for its market and wallet), "Pre-move" ranks by Model B (probability that
-// an information move in the same direction followed within 6 hours). Filters live in the URL.
+// an information move in the same direction followed within 6 hours). Once the rebuilt model has
+// scored the orders, "Pre-move" shows only those: all of them are later than its training data, so
+// each row can say what happened next. Filters live in the URL.
 export default function UnusualPageView() {
   const [params, setParams] = useSearchParams();
   const model = params.get("model") === "b" ? "b" : "a";
@@ -47,6 +51,9 @@ export default function UnusualPageView() {
   if (window) query.set("window", window);
   const { data, error, loading } = useApi<UnusualPage>(`/api/unusual-trades?${query}`, true);
 
+  const rebuilt = model === "b" && data?.premove_model === "rebuilt";
+  const test = useApi<PremoveEval>(rebuilt ? "/api/eval/premove" : null).data;
+
   const pager = (foot: boolean) =>
     data && data.total > 0 && <Pager foot={foot} page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />;
 
@@ -78,23 +85,41 @@ export default function UnusualPageView() {
           <option value="1000">At least $1,000</option>
           <option value="10000">At least $10,000</option>
         </select>
-        <select value={window} onChange={(e) => update({ window: e.target.value, page: "" })} aria-label="Window">
-          <option value="">All windows</option>
-          <option value="election_2024">Election 2024</option>
-          <option value="recent_2026">Recent 2026</option>
-        </select>
+        {!rebuilt && (
+          <select value={window} onChange={(e) => update({ window: e.target.value, page: "" })} aria-label="Window">
+            <option value="">All windows</option>
+            <option value="election_2024">Election 2024</option>
+            <option value="recent_2026">Recent 2026</option>
+          </select>
+        )}
       </div>
       <div className="listbar">
         <p>
           {model === "a"
             ? "Most unusual first: how far the order is from typical orders."
-            : "Highest estimated chance of a same-direction move within 6 hours first. The test showed this mostly reflects how busy the market is."}
+            : "Highest estimated chance of a lasting move in the order's direction within 6 hours first. The test showed this reflects the market, not the person trading."}
         </p>
         {pager(false)}
       </div>
       <p className="key-line" hidden={data?.items.length === 0}>
         <strong>Bold</strong> marks the top 1% on the <Term k="unusual">unusual</Term> score and 5% or more on the <Term k="premove">pre-move</Term> score.
-        Rows marked "train" were used to build the models (<Term k="split">set</Term>), so only "test" rows are a fair result.
+        {rebuilt && data?.from_ts ? (
+          <>
+            {" "}
+            Every order here is from {fmtDate(data.from_ts)} or later, after everything the model was trained on.
+            {test && (
+              <>
+                {" "}
+                A lasting move followed {fpct(test.scores.v2.precision_top_1pct)} of the 1% it scored highest, against {fpct(test.base_rate)} of all orders.
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {" "}
+            Rows marked "train" were used to build the models (<Term k="split">set</Term>), so only "test" rows are a fair result.
+          </>
+        )}
       </p>
       {error && <p className="state error">Could not load trades: {error}</p>}
       {!error && !data && loading && <Loading what="trades" />}
@@ -109,7 +134,7 @@ export default function UnusualPageView() {
         ))}
       {data && data.items.length > 0 && (
         <div className={loading ? "stale" : undefined}>
-          <UnusualTable items={data.items} showMarket />
+          <UnusualTable items={data.items} showMarket outcome={rebuilt} />
           {pager(true)}
         </div>
       )}

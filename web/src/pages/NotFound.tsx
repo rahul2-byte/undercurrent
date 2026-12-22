@@ -7,7 +7,7 @@ export default function NotFoundPage() {
   return (
     <Calm title="Nothing but water out here">
       The address may be mistyped, or the market, wallet or move is not in this archive. Try the <Link to="/markets">list of markets</Link> or go back to the{" "}
-      <Link to="/">overview</Link>.
+      <Link to="/">front page</Link>.
     </Calm>
   );
 }

@@ -7,11 +7,13 @@ The engine itself (what it computes and how it compares with the batch jobs) is 
 
 ## Commands
 ```bash
-uv run undercurrent live [--name live] [--quick] [--fresh] [--retention-days 30]
+uv run undercurrent fit-live-forecast   # the model behind the predictions, about a minute
+uv run undercurrent live [--name live] [--quick [--history-hours 24]] [--fresh] [--retention-days 30]
 uv run undercurrent replay --from 2026-12-08 --to 2026-12-12 --speed 60 [--record]
 uv run undercurrent check-drift [--run NAME] [--days 7]
 uv run undercurrent retrain-trades [--dry-run] [--live-run live]
-uv run undercurrent serve          # then open http://localhost:5173/live
+uv run python scripts/live_record.py NAME   # the score of one run, for the Results page
+uv run undercurrent serve          # then open http://localhost:5173
 ```
 
 ## Runner
@@ -33,10 +35,25 @@ of them withdrawn since. No node errors, 1.3 GB of memory, 37 s of engine time i
 `kill -9` and restarted, it resumed from its last checkpoint: all 53 alerts raised before the kill
 were there afterwards with the same times, and the saved trade files hold no fill twice.
 
-**Not shown by this run:** it never reached the head of the chain, so there is no measurement of the
-full system at live speed, and nobody has checked these alerts by hand. The free nodes gave 5 to 10
-blocks a second, so the six-day gap needs roughly 11 to 22 hours. The same command continues from the
-saved block.
+The free nodes gave 5 to 10 blocks a second, so closing a gap of six days takes roughly 11 to 22 hours.
+
+**At the head of the chain** (22 December 2026, `--quick`, one hour). Median delay between a trade and
+its processing: 23 seconds; 9 minutes in 10 stayed under 36 seconds, the worst was 78. About 1,500
+fills a minute took 0.1 to 0.2 seconds of computing. Free nodes refused or timed out on 777 of 4,758
+requests; the runner switched nodes 10 times and lost no block.
+
+## Predictions and threads
+[Decision 0021](../decisions/0021-live-predictions.md) has the rules. The path of one prediction:
+
+1. The engine scores an order. `ThreadBook.look` builds the 21 inputs of its market and asks the
+   forecast, every minute of data time.
+2. At 80% a thread opens: a row in `threads`, a post with chance, price, reasons and deadline, and a
+   control market drawn by hash.
+3. When the chance changes by 10 points or the price by 3 cents, at most twice an hour, a post says so.
+4. The move detector raises a move and it stands for ten minutes: the thread closes as came true, or
+   as not counted if the move had begun first. After 6 hours and 50 minutes without one it closes as
+   did not happen.
+5. A day later the thread learns whether the move lasted, came back, or was the market ending.
 
 ## API (read-only)
 | Endpoint | Gives |
@@ -45,6 +62,9 @@ saved block.
 | `/api/live/status?run=` | block, data time, delay, fills per minute, counts, catch-up progress |
 | `/api/live/alerts?run=&type=&status=&kind=&min_severity=&market=&hide_*=&updated_since=&cursor=` | the feed |
 | `/api/live/alerts/{id}` and `/series` | one alert with its history; 1-minute prices |
+| `/api/live/board?run=` | the score, its controls, and the newest chance of every active market |
+| `/api/live/threads?run=&type=&status=&market=` and `/{id}` | threads; one with its posts and prices |
+| `/api/live/verify?run=` | recomputes the fingerprint of every post |
 | `/api/live/health?run=&minutes=` | fills, delay and processing time per minute |
 | `/api/eval/live`, `/api/eval/chain`, `/api/eval/drift` | evaluation files |
 

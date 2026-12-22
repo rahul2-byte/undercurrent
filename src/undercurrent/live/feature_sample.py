@@ -170,21 +170,25 @@ def _eligible(t: pa.Table, prm: moves_core.MoveParams) -> np.ndarray:
 
 def build(
     live_files: list[Path] | None = None, *, n_buckets: int = N_BUCKETS, workers: int = 2,
-    every_order: bool = False, log=print,
+    every_order: bool = False, since: int | None = None, folder: Path | None = None, log=print,
 ) -> Path:
     """The sample file, built unless the same inputs already gave it.
 
     Columns: market_id, ts, block, first_log, usd, label (-1 undefined), the model features and
     `uniform` (in the one-in-ten sample; other rows are positives kept for training).
+    `since` keeps only orders from that time on (their inputs still use everything before it);
+    `folder` is where the file goes, for a sample that must not replace the usual one.
     """
+    folder = folder or cache_dir()
     warehouse, moves = config.warehouse_path(), config.moves_path()
     if not moves.exists():
         raise RuntimeError(f"{moves} not found. Run `uv run undercurrent detect-moves` first.")
     extra = sorted(str(p) for p in live_files or [])
     stamp = [[p, Path(p).stat().st_size] for p in extra]
     stamp += [[str(p), p.stat().st_size, int(p.stat().st_mtime)] for p in (warehouse, moves)]
-    key = hashlib.blake2b(json.dumps([stamp, every_order]).encode(), digest_size=8).hexdigest()
-    out = cache_dir() / f"sample-{key}.parquet"
+    what = [stamp, every_order] + ([since] if since else [])
+    key = hashlib.blake2b(json.dumps(what).encode(), digest_size=8).hexdigest()
+    out = folder / f"sample-{key}.parquet"
     if out.exists():
         log(f"feature sample: cached {out.name}")
         return out
@@ -214,21 +218,21 @@ def build(
             log(f"feature sample: {len(pairs):,} (market, window) pairs, {len(chunks)} chunks, "
                 f"{n_buckets} wallet buckets, {workers} workers")
             parts = _run(work, spill, pairs, chunks, market_ids, moves_path, n_buckets, workers,
-                         (extra, last_block, end_ts), every_order, prm, log)
+                         (extra, last_block, end_ts), every_order, since or 0, prm, log)
         with pq.ParquetWriter(f"{out}.tmp", pq.read_schema(parts[0]), compression="zstd") as w:
             for p in parts:
                 w.write_table(pq.read_table(p))
         Path(f"{out}.tmp").replace(out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    for old in cache_dir().glob("sample-*.parquet"):
+    for old in folder.glob("sample-*.parquet"):
         if old != out:  # one sample is enough; older inputs are gone
             old.unlink()
     return out
 
 
 def _run(work, spill, pairs, chunks, market_ids, moves_path, n_buckets, workers, patch,
-         every_order, prm, log) -> list[Path]:
+         every_order, since, prm, log) -> list[Path]:
     wtasks = [(b, n_buckets, str(work), spill, market_ids) for b in range(n_buckets)]
     mtasks = [(k, c, str(work), spill, str(moves_path), Splits()) for k, c in enumerate(chunks)]
     pool = ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"), initializer=_patch,
@@ -251,6 +255,7 @@ def _run(work, spill, pairs, chunks, market_ids, moves_path, n_buckets, workers,
         sample = uniform(t["block"].to_numpy(), t["first_log"].to_numpy())
         keep = _eligible(t, prm) & (True if every_order else
                                     sample | (t["label"].to_numpy() == 1))
+        keep &= t["ts"].to_numpy() >= since
         part = work / f"part-{k:04d}.parquet"
         kept = t.select(KEEP_COLS).append_column("uniform", pa.array(sample | every_order))
         pq.write_table(kept.filter(pa.array(keep)), part, compression="zstd")

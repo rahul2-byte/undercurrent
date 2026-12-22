@@ -57,14 +57,17 @@ class WarehouseReplay:
         self.speed = speed
         self._open = lambda: _connect(path, memory)
         with self._open() as con:  # this scan fills the buffers; closing it gives them back
-            first, last = con.execute(
+            first, last, newest = con.execute(
                 "SELECT min(block_number) FILTER (WHERE timestamp >= ?), "
-                "max(block_number) FILTER (WHERE timestamp < ?) FROM trades_by_market",
-                [self.start_ts, self.end_ts]).fetchall()[0]
+                "max(block_number) FILTER (WHERE timestamp < ?), max(timestamp) "
+                "FROM trades_by_market", [self.start_ts, self.end_ts]).fetchall()[0]
         self.con = self._open()
         if first is None or last is None or last < first:
             raise RuntimeError("the warehouse has no trades in this time range")
         self.first_block, self.last_block = int(first), int(last)
+        # Past the newest trade nothing is known. Letting the clock run on would close open
+        # predictions as "did not happen" only because the data ended.
+        self.end_ts = min(self.end_ts, int(newest) + 1)
         self._wall0: tuple[float, int] | None = None
 
     def _chunk(self, a: int, b: int) -> pa.Table:

@@ -10,6 +10,7 @@ import { PageHead } from "../components/Page";
 import Term from "../components/Term";
 import { GLOSSARY, type Entry } from "../glossary";
 import { useApi } from "../useApi";
+import "../board.css";
 import "../eval.css";
 
 // The project explained without assuming any background: what each detector does, why that method,
@@ -104,6 +105,15 @@ const BOATS: (Pick<Finding, "verdict" | "floats"> & { say: string })[] = [
   { floats: 0, verdict: "No", say: "Sunk" },
 ];
 
+// The markers on the live board, in the order a prediction meets them.
+const MARKERS: [string, string, string][] = [
+  ["Open", "open", "The 6 hours are still running. The thread shows how much time is left."],
+  ["Came true", "yes", "A sudden move started after the prediction and before its time was up. Which way the price went does not matter."],
+  ["Did not happen", "no", "The time ran out without a sudden move. It counts as wrong, however close it was."],
+  ["We missed this", "no", "A sudden move started in a market with no open prediction. Missed moves are listed like the others."],
+  ["Not counted", "plain", "The move had already begun when the prediction was written, so it counts neither for nor against."],
+];
+
 /** The market the overview leads with: the one with the most money traded. */
 const EXAMPLE = "253591";
 
@@ -192,6 +202,7 @@ export default function GuidePage() {
         label="Parts of this page"
         items={[
           ["steps", "Six steps"],
+          ["predictions", "Live predictions"],
           ["testing", "Testing without answers"],
           ["charts", "Charts and boats"],
           ["words", "The words"],
@@ -225,6 +236,37 @@ export default function GuidePage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section id="predictions" className="guide-part" aria-labelledby="predictions-h">
+        <div className="guide-side">
+          <h2 id="predictions-h">How to read a prediction</h2>
+          <p>
+            <Link className="go" to="/">
+              Open the live board
+            </Link>
+          </p>
+        </div>
+        <div>
+          <p>
+            A prediction says one thing: a sudden move is likely in this market within 6 hours. "Sudden" is measured by the detector of step one, which
+            compares a change with the market's own recent wobble. Every prediction is a thread: the first post gives the chance and the reasons, later posts say what changed, and the last one says what happened.
+          </p>
+          <dl className="guide-markers">
+            {MARKERS.map(([name, tone, text]) => (
+              <div key={name}>
+                <dt>
+                  <span className={`marker ${tone}`}>{name}</span>
+                </dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            The score waits until a prediction's time is up, because hits show up within minutes and failures only after 6 hours. Next to it stands the score of
+            markets drawn at random at the same moments. Without that number, a high share could just mean that prices jump all the time.
+          </p>
+        </div>
       </section>
 
       <section id="testing" className="guide-part" aria-labelledby="testing-h">

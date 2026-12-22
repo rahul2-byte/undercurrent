@@ -28,6 +28,7 @@ from undercurrent.live.engine_warm import (
     open_warehouse,
     order_threshold,
 )
+from undercurrent.live.forecast import Forecaster
 from undercurrent.live.replay import BLOCKS_PER_BATCH, WarehouseReplay
 from undercurrent.live.store import MIN_FREE_GB, RETENTION_H, Store
 from undercurrent.trades.stages import Splits
@@ -79,6 +80,7 @@ def run_replay(
 
     path = config.warehouse_path()
     source = WarehouseReplay(start_ts, end_ts, blocks_per_batch=blocks_per_batch, speed=speed)
+    end_ts = source.end_ts  # the data may end earlier than asked
     con = open_warehouse(path, memory="128MB")
     info = provider or WarehouseProvider(con, metadata)
     models_path = config.models_dir() / "trade_models.joblib"
@@ -86,6 +88,7 @@ def run_replay(
     if models is None:
         log(f"warning: {models_path} not found; orders are not scored")
     scores = TraderScores(config.wallet_scores_path(), end_ts)
+    forecaster = Forecaster.load()
     record_dir = store.dir / "record" if record else None
     if record_dir and not resumed:
         for p in record_dir.glob("*.parquet"):
@@ -104,12 +107,14 @@ def run_replay(
                                  cache_dir=cache, log=log)
             release_memory()
             engine = Engine(warm, start_ts, store, models=models, info=info, scores=scores,
-                            config=cfg, record_dir=record_dir, first_block=source.first_block)
+                            config=cfg, record_dir=record_dir, first_block=source.first_block,
+                            forecaster=forecaster)
             del warm
             engine.metadata = metadata
             engine.sizes_at_start = engine.sizes()
         else:
-            engine.attach(store, models=models, info=info, scores=scores, record_dir=record_dir)
+            engine.attach(store, models=models, info=info, scores=scores, record_dir=record_dir,
+                          forecaster=forecaster)
             log(f"resuming after block {engine.last_block}")
         engine.lag, engine.on_minute = source.lag, on_minute
         warm_s, warm_peak = time.time() - t0, peak_rss_mb(reset=True)

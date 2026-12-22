@@ -1,8 +1,12 @@
 # Wash-like trading, linked wallets and real volume
 
-Code: `src/undercurrent/wash/`. Command: `uv run undercurrent detect-wash` (about 26 minutes on all
-147.6M fills of 688,132 markets with 3 workers: 3.6 min for the detectors, about 22 min for the link test and its four null
-replicates; under the shared lock). Outputs in `data/derived/`: `market_wash`, `wash_pairs`, `wash_clusters`, `wash_edges`,
+> **The 2024 clock.** The tables below were measured before the source's wrong 2024 timestamps were
+> repaired. [Decision 0020](../decisions/0020-real-block-times.md) compares the two: 5.65% became
+> 5.66%, 69,597 links became 69,521. No conclusion changed.
+
+Code: `src/undercurrent/wash/`. Command: `uv run undercurrent detect-wash` (about 6 minutes on all
+147.6M fills of 688,132 markets: 3.6 min for the detectors with 3 workers, 2.4 min for the link test and its four null
+replicates with 6, down from about 22; under the shared lock). Outputs in `data/derived/`: `market_wash`, `wash_pairs`, `wash_clusters`, `wash_edges`,
 `wallet_links`, `wallet_wash` (parquet) and `eval/wash_eval.json` (every number below). Choices and evidence:
 [decision 0009](../decisions/0009-wash-detection-design.md). Wording: "wash-like", "self-matched", "linked": these
 describe patterns in fills, never intent.

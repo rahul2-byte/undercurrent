@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { MarkKey } from "../components/eval/charts";
+import ClockSection from "../components/eval/ClockSection";
 import ExplainerSection from "../components/eval/ExplainerSection";
 import { findings } from "../components/eval/findings";
 import ForecastSection from "../components/eval/ForecastSection";
 import JumpNav from "../components/eval/JumpNav";
 import LiveSection from "../components/eval/LiveSection";
 import MovesSection from "../components/eval/MovesSection";
+import PredictionsSection from "../components/eval/PredictionsSection";
 import Scoreboard from "../components/eval/Scoreboard";
 import TradeSection from "../components/eval/TradeSection";
 import TradersSection from "../components/eval/TradersSection";
@@ -24,7 +26,7 @@ import "../eval.css";
 export default function EvaluationPage() {
   const d = useEvalData();
   const list = findings(d);
-  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading || d.explainer.loading || d.unseen.loading || d.coming.loading;
+  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading || d.explainer.loading || d.unseen.loading || d.coming.loading || d.clock.loading || d.predictions.loading;
   const { hash } = useLocation();
   useEffect(() => {
     if (!hash || anyLoading) return;
@@ -46,12 +48,12 @@ export default function EvaluationPage() {
 
       <Scoreboard items={list} />
       <p className="scoreboard-live">
-        Also tested: <a href="#unseen">Do the improvements hold on new data?</a> And running live: <a href="#live">Do the live detectors match the offline ones?</a> and <a href="#drift">Has the data drifted?</a>
+        Also tested: <a href="#predictions">Do the live predictions come true?</a>, <a href="#unseen">Do the improvements hold on new data?</a>, <a href="#clock">Can the data's own clock be trusted?</a> And running live: <a href="#live">Do the live detectors match the offline ones?</a> and <a href="#drift">Has the data drifted?</a>
       </p>
 
       <JumpNav
         label="Parts of this page"
-        items={[...list.map((x): [string, string] => [x.id, x.area]), ["unseen", "Untouched weeks"], ["live", "Live"], ["drift", "Drift"]]}
+        items={[...list.map((x): [string, string] => [x.id, x.area]), ["predictions", "Predictions"], ["unseen", "Untouched weeks"], ["clock", "Wrong clock"], ["live", "Live"], ["drift", "Drift"]]}
       />
       <MarkKey />
 
@@ -61,7 +63,9 @@ export default function EvaluationPage() {
       <TradersSection state={d.traders} finding={f("traders")} />
       <WashSection state={d.wash} finding={f("wash")} />
       <ExplainerSection state={d.explainer} finding={f("explainer")} />
+      <PredictionsSection state={d.predictions} record={d.record.data} />
       <UnseenSection d={d} />
+      <ClockSection state={d.clock} />
       <LiveSection />
 
       <p className="muted eval-note eval-files">

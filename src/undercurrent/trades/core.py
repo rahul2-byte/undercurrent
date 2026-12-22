@@ -29,6 +29,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 CLIP_LO, CLIP_HI = 0.01, 0.99
 LOG_SHIFT = 20  # okey = block_number << 20 | log_index (log_index < 2**20; (block, log) is unique)
 HORIZON_S = 6 * 3600  # the label looks this far ahead
+V2_FROM_TS = 1_795_651_200  # 26 Nov 2026: later than all orders model v2 was made with
 
 # Trailing windows (all strictly in the past of the order)
 WINDOW_ORDERS = 500  # the market's last N orders ...

@@ -646,7 +646,8 @@ export function Hundred({ title, desc, parts }: { title: string; desc: string; p
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reliability plot: predicted vs observed rate per bin on log axes, with the diagonal.
+// Reliability plot: predicted vs observed rate per bin with the diagonal. Log axes for rare events,
+// plain ones (`linear`) where the whole range matters.
 
 export interface RelBin {
   pred: number;
@@ -654,12 +655,13 @@ export interface RelBin {
   n: number;
 }
 
-export function ReliabilityChart({ title, desc, bins }: { title: string; desc: string; bins: RelBin[] }) {
+export function ReliabilityChart({ title, desc, bins, linear = false, unit = "orders" }: { title: string; desc: string; bins: RelBin[]; linear?: boolean; unit?: string }) {
   const lo = Math.log10(1e-4);
-  const most = bins.some((b) => Math.max(b.pred, b.obs) > 0.5) ? 1 : 0.5;
+  const most = linear || bins.some((b) => Math.max(b.pred, b.obs) > 0.5) ? 1 : 0.5;
   const hi = Math.log10(most);
-  const ticks = [0.0001, 0.001, 0.01, 0.1, ...(most === 1 ? [1] : [])];
-  const lab = (v: number) => `${(v * 100).toFixed(v < 0.001 ? 2 : v < 0.01 ? 1 : 0)}%`;
+  const ticks = linear ? [0, 0.2, 0.4, 0.6, 0.8, 1] : [0.0001, 0.001, 0.01, 0.1, ...(most === 1 ? [1] : [])];
+  const place = (v: number) => (linear ? v : (Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo));
+  const lab = (v: number) => `${(v * 100).toFixed(linear ? 0 : v < 0.001 ? 2 : v < 0.01 ? 1 : 0)}%`;
   const maxN = bins.length ? Math.max(...bins.map((b) => b.n)) : 1;
   const left = 52;
   const top = 28;
@@ -668,14 +670,14 @@ export function ReliabilityChart({ title, desc, bins }: { title: string; desc: s
   return (
     <Frame title={title} desc={desc} height={(w) => top + plot(w) + bottom}>
       {(w) => {
-        // Both axes use the same log scale, so perfect calibration is a 45-degree line.
+        // Both axes use the same scale, so perfect calibration is a 45-degree line.
         const s = plot(w);
-        const px = (v: number) => left + ((Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * s;
-        const py = (v: number) => top + (1 - (Math.log10(Math.max(v, 1e-4)) - lo) / (hi - lo)) * s;
+        const px = (v: number) => left + place(v) * s;
+        const py = (v: number) => top + (1 - place(v)) * s;
         return (
           <>
             <text x={0} y={12} className="axis-label">
-              What happened (log scale)
+              What happened{linear ? "" : " (log scale)"}
             </text>
             {ticks.map((t) => (
               <g key={t}>
@@ -689,8 +691,8 @@ export function ReliabilityChart({ title, desc, bins }: { title: string; desc: s
                 </text>
               </g>
             ))}
-            <line x1={px(1e-4)} y1={py(1e-4)} x2={px(most)} y2={py(most)} className="refline" />
-            <text x={px(0.0009)} y={py(0.12)} className="note">
+            <line x1={px(linear ? 0 : 1e-4)} y1={py(linear ? 0 : 1e-4)} x2={px(most)} y2={py(most)} className="refline" />
+            <text x={px(linear ? 0.03 : 0.0009)} y={py(linear ? 0.72 : 0.12)} className="note">
               dashed: prediction = outcome
             </text>
             {bins.map((b, i) => (
@@ -702,12 +704,65 @@ export function ReliabilityChart({ title, desc, bins }: { title: string; desc: s
                 fill="var(--blue)"
                 stroke="var(--card)"
                 strokeWidth="2"
-                data-tip={`predicted ${(b.pred * 100).toFixed(2)}%, happened ${(b.obs * 100).toFixed(2)}%, ${b.n.toLocaleString("en-US")} orders`}
+                data-tip={`predicted ${(b.pred * 100).toFixed(2)}%, happened ${(b.obs * 100).toFixed(2)}%, ${b.n.toLocaleString("en-US")} ${unit}`}
               />
             ))}
             <text x={left + s / 2} y={top + s + 38} className="axis-label" textAnchor="middle">
-              What the model predicted (log scale)
+              What the model predicted{linear ? "" : " (log scale)"}
             </text>
+          </>
+        );
+      }}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/** How many hours a clock ran behind the real time: one line, zero at the bottom. */
+export function ClockChart({ title, desc, points }: { title: string; desc: string; points: [number, number][] }) {
+  const left = 40;
+  const top = 28;
+  const bottom = 30;
+  const most = Math.max(1, ...points.map((p) => p[1] / 3600));
+  const { ticks, hi } = niceAxis(0, most, 0);
+  const t0 = points[0]?.[0] ?? 0;
+  const t1 = points[points.length - 1]?.[0] ?? 1;
+  const day = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  // Mondays, or every second one when there is little room.
+  const mondays: number[] = [];
+  for (let t = Math.ceil((t0 - 4 * 86400) / 604800) * 604800 + 4 * 86400; t < t1; t += 604800) mondays.push(t);
+  return (
+    <Frame title={title} desc={desc} height={(w) => top + Math.min(240, Math.max(150, w * 0.32)) + bottom}>
+      {(w) => {
+        const h = Math.min(240, Math.max(150, w * 0.32));
+        const px = (t: number) => left + ((t - t0) / (t1 - t0)) * (w - left - 8);
+        const py = (hours: number) => top + (1 - hours / hi) * h;
+        const line = points.map((p, i) => `${i ? "L" : "M"}${px(p[0]).toFixed(1)} ${py(Math.max(0, p[1] / 3600)).toFixed(1)}`).join("");
+        const step = w < 520 ? 2 : 1;
+        return (
+          <>
+            <text x={0} y={12} className="axis-label">
+              Hours behind the real time
+            </text>
+            {ticks.map((t) => (
+              <g key={t}>
+                <line x1={left} x2={w - 8} y1={py(t)} y2={py(t)} className="grid" />
+                <text x={left - 8} y={py(t) + 4} className="tick" textAnchor="end">
+                  {t}
+                </text>
+              </g>
+            ))}
+            {mondays.filter((_, i) => i % step === 0).map((t) => (
+              <text key={t} x={px(t)} y={top + h + 18} className="tick" textAnchor="middle">
+                {day(t)}
+              </text>
+            ))}
+            <path d={`${line}L${px(t1).toFixed(1)} ${py(0)}L${px(t0).toFixed(1)} ${py(0)}Z`} fill="var(--a3)" opacity="0.18" />
+            <path d={line} fill="none" stroke="var(--a3)" strokeWidth="2" strokeLinejoin="round" />
+            {points.filter((p, i) => p[1] > 3600 && points[i + 1] && points[i + 1][1] < p[1] - 3600).map((p) => (
+              <circle key={p[0]} cx={px(p[0])} cy={py(p[1] / 3600)} r="4.5" fill="var(--a3)" stroke="var(--card)" strokeWidth="2" data-tip={`${day(p[0])}: ${(p[1] / 3600).toFixed(1)} hours behind, then set right`} />
+            ))}
           </>
         );
       }}

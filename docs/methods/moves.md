@@ -1,5 +1,9 @@
 # Price-move detector
 
+> **The 2024 clock.** The tables below were measured before the source's wrong 2024 timestamps were
+> repaired. The repaired headline numbers are in the README and on the Results page, and
+> [decision 0020](../decisions/0020-real-block-times.md) compares the two. No conclusion changed.
+
 Code: `src/undercurrent/moves/` (`core.py` the method, `run.py` the batch job, `evaluate.py` the
 evaluation). Output: `data/derived/moves.parquet` and `data/derived/eval/moves_eval.json`
 ([decision 0005](../decisions/0005-derived-outputs.md)). Command: `uv run undercurrent detect-moves`.

@@ -6,10 +6,14 @@ Wording rule for the whole demo: say "unusual", "wash-like", "linked", "edge dis
 
 ## The route
 
-### 0:00 Overview (`/`), 20 seconds
+### Start: the live board (`/`), 45 seconds
+Before the demo, in a second terminal: `uv run undercurrent live --quick --history-hours 24` (start it the evening before; it reads a day of trades first), or, without a network, `uv run undercurrent replay --from 2026-12-08 --to 2026-12-09 --speed 60`.
+Say: "This watches every Polymarket trade as it reaches the blockchain. Each dot is a market that traded in the last hour, and height is the chance of a sudden move within six hours. At 80% it surfaces and gets a prediction." Click a boat, then a finished thread: "Every prediction is a thread. Here is what it said and why, here is what happened. It counts its failures and the moves it missed, and for every prediction it draws a random market and judges that the same way. That is the grey bar." Then switch to **Research**: "And this is why I trust it."
+
+### 0:00 Overview (`/research`), 20 seconds
 Say: "Undercurrent is a lab over 147.7 million Polymarket trades in two windows, October to November 2024 and October to December 2026, from a public archive. Figure 1 is one real market as the detectors see it. Below it are five questions, each with its answer, one chart and the catch, all read from the evaluation files. Several answers say a method did not beat its baseline, and I left them in on purpose."
 
-Point at: "Unusual orders do not predict price moves" and its catch, "worse than guessing (ROC-AUC 0.40)".
+Point at: "Unusual orders do not predict price moves" and its catch, "worse than guessing (ROC-AUC 0.41)".
 
 ### 0:20 Market (`/markets/253591`), 20 seconds
 Market: "Will Donald Trump win the 2024 US Presidential Election?" (about $727.5M of volume, the largest in the data).
@@ -28,22 +32,28 @@ Say: "37 wallets across 32 markets passing the same tokens around, $22.4M of was
 
 ### 2:20 Results (`/evaluation`), 40 seconds
 Say: "One section per model, each with a claim, a verdict, charts and the catch; the full tables and limits open below. Three things to take away." Then, scrolling:
-1. Moves: "same recall as a 10-point rule, 0.015 against 1.14 false alarms per market-day".
-2. Trade anomaly: the PR-AUC chart: "Model B is 2.4 times the base rate, and the market-state-only ablation matches it. That ablation is why the next piece measures markouts instead."
+1. Moves: "same recall as a 10-point rule, 0.014 against 1.13 false alarms per market-day".
+2. Trade anomaly: the PR-AUC chart: "Model B is 2.5 times the base rate, and the market-state-only ablation matches it. That ablation is why the next piece measures markouts instead."
 3. Wash: the decoy chart: "8.7% of market-maker look-alikes are flagged, and precision on real data is unmeasured; the human review labels are pending."
 
 Close: "The method that carries over is how to evaluate detectors with no labels: injection, nulls, time splits, ablations, and baselines on every claim."
 
-### Extra: live (`/live`), 40 seconds
-Before the demo, in a second terminal: `uv run undercurrent replay --from 2026-12-08 --to 2026-12-12 --speed 240`.
-(`uv run undercurrent live` follows the chain instead, but a new run first needs hours to catch up, so start it the day before.)
-Say: "The same detectors, fed past trades block by block, marked REPLAY. Alerts are provisional: a move stays 'pending' for six hours, and the page says when it was restarted or withdrawn. In the test replay about one move alert in five ended as a lasting move." Open one move alert and show 'Known when raised' next to 'Now'.
+### Extra: all alerts (`/live`), 30 seconds
+Say: "The board shows predictions. This is everything the detectors raise: moves, unusual orders, wash-like volume. Alerts are provisional: a move stays 'pending' for six hours, and the page says when it was restarted or withdrawn." Open one move alert and show 'Known when raised' next to 'Now'.
 
 ## Likely questions, short answers
 
-**How do you know the move detector works with no labels?** I inject jumps of known size into real series and measure recall, and I run the detector on a no-jump copy of each series to measure false alarms. Recall is 61.2%, no better than a fixed 10-point rule at 59.2%; the gain is fewer false alarms (0.015 against 1.14 per market-day) and exact start dating (94.2% of instant steps on the exact trade).
+**Is the prediction just "busy markets move"?** No. The simplest version of that rule, most money in the last hour, is right 43% of the time where the model is right 83%, on the same later weeks and speaking about as often. The model does know that sports markets jump during play, and the Results page says so.
 
-**Isn't a model that matches an ablation a failure?** It is a finding. Order and wallet features add only a little beyond what the market's recent activity says: PR-AUC 0.0387 against 0.0397. I would rather report that than a 2.4x lift on a task that measures the wrong thing.
+**How often is it right in practice?** In a five-day replay of all markets, 70% of 327 predictions came true, against 3.4% for markets drawn at random at the same moments. The model said 83%, so it is too confident in the live loop. It also announces only one move in five; it stays quiet unless it is sure.
+
+**Could you have changed a prediction afterwards?** Each post stores a fingerprint of itself and the post before it, and the page recomputes the chain every minute. An edited post would show. Rewriting the whole log from the start would not, unless the newest fingerprint is published somewhere else; that is the next step if this is hosted.
+
+**What was the hardest bug?** The data. Five gaps in the 2024 trades turned out to be the public dataset's clock: it assumed 2 seconds per block, fell up to 11.6 hours behind and jumped back. I read the real block times from the chain, corrected 14.6 million trades and computed the results again.
+
+**How do you know the move detector works with no labels?** I inject jumps of known size into real series and measure recall, and I run the detector on a no-jump copy of each series to measure false alarms. Recall is 61.1%, no better than a fixed 10-point rule at 59.0%; the gain is fewer false alarms (0.014 against 1.13 per market-day) and exact start dating (93.9% of instant steps on the exact trade).
+
+**Isn't a model that matches an ablation a failure?** It is a finding. Order and wallet features add only a little beyond what the market's recent activity says: PR-AUC 0.0398 against 0.0385. I would rather report that than a 2.5x lift on a task that measures the wrong thing.
 
 **Why markouts?** A buyer and a seller at the same moment get opposite markouts, so "this market is about to move" cancels and what is left is directional skill. I then test it out of sample: rank on part 1, measure on part 2 after a one-day gap.
 
@@ -51,7 +61,7 @@ Say: "The same detectors, fed past trades block by block, marked REPLAY. Alerts 
 
 **Does a significant wallet mean insider trading?** No. It means the wallet's markout edge in that period is unlikely to be luck after correcting for testing many wallets. It does not say why, and it does not guarantee the edge persists: the demo wallet above passed in the first period (q = 0.005), but its second-period edge was not distinguishable from luck (q = 0.99). Market makers, funds and fast traders also show such edges; that wallet has a 73% maker share.
 
-**How reliable is the 5.65% wash share?** It is "wash-like by this rule", not a measured wash rate. On injected patterns the rule finds 95.6% of rings and 68.5% of pair round trips, but flags 8.7% of market-maker look-alikes, and there are no real-data labels yet. The gap between 17.4% (2024) and 0.08% (2026) mixes market mix and time, so I do not read it as a trend.
+**How reliable is the 5.66% wash share?** It is "wash-like by this rule", not a measured wash rate. On injected patterns the rule finds 95.7% of rings and 68.5% of pair round trips, but flags 8.7% of market-maker look-alikes, and there are no real-data labels yet. The gap between 17.4% (2024) and 0.08% (2026) mixes market mix and time, so I do not read it as a trend.
 
 **Why not use Polymarket's own API?** It is not reachable from the author's location, so the build uses a public archive and, for new trades, public Polygon nodes.
 

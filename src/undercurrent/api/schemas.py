@@ -186,7 +186,8 @@ class UnusualOrder(BaseModel):
     label: int | None  # weak label (1 preceded a move, 0 did not); null where undefined
     split: str  # train | embargo | val | test
     score_a: float
-    prob_b: float
+    prob_b: float  # from the rebuilt model where it has a score, else the first model
+    prob_first: float | None = None  # the first model's value, when prob_b is the rebuilt one's
     reasons: list[str]
 
 
@@ -200,6 +201,9 @@ class UnusualPage(BaseModel):
     limit: int
     offset: int
     model: str
+    # "rebuilt" when prob_b comes from the model of decision 0016 (orders from `from_ts` on only)
+    premove_model: str = "first"
+    from_ts: int | None = None
     items: list[UnusualOrderRow]
 
 

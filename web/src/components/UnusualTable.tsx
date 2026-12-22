@@ -13,8 +13,9 @@ type Row = UnusualOrder | UnusualOrderRow | PreMoveOrder;
 // Scored orders with the reasons the score came from. Bold marks the top 1% on the unusual score
 // and 5% or more on the pre-move score. "Set" says which part of the time split the order sits in:
 // scores of training orders are in-sample, so only "test" rows are an honest later-period result.
+// `outcome` swaps "Set" for what happened within 6 hours, for a list that holds later orders only.
 // On a phone each row becomes a short block; `data-label` names the values the header named.
-export default function UnusualTable({ items, showMarket = false, showBefore = false }: { items: Row[]; showMarket?: boolean; showBefore?: boolean }) {
+export default function UnusualTable({ items, showMarket = false, showBefore = false, outcome = false }: { items: Row[]; showMarket?: boolean; showBefore?: boolean; outcome?: boolean }) {
   return (
     <TableWrap label="Scored orders">
       <table className="d-table">
@@ -35,9 +36,7 @@ export default function UnusualTable({ items, showMarket = false, showBefore = f
             <th>
               <Term k="wallet">Wallet</Term>
             </th>
-            <th>
-              <Term k="split">Set</Term>
-            </th>
+            <th>{outcome ? "Within 6 hours" : <Term k="split">Set</Term>}</th>
           </tr>
         </thead>
         <tbody>
@@ -74,9 +73,15 @@ export default function UnusualTable({ items, showMarket = false, showBefore = f
               <td data-label="Wallet">
                 <Address value={o.taker} />
               </td>
-              <td className="set" data-label="Set">
-                {SPLIT_LABELS[o.split] ?? o.split}
-              </td>
+              {outcome ? (
+                <td className={`set${o.label === 1 ? " hot" : ""}`} data-label="Within 6 hours">
+                  {o.label === 1 ? "Moved its way" : o.label === 0 ? "No such move" : "Not known"}
+                </td>
+              ) : (
+                <td className="set" data-label="Set">
+                  {SPLIT_LABELS[o.split] ?? o.split}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

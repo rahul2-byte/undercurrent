@@ -39,7 +39,7 @@ import pyarrow.parquet as pq
 from undercurrent import config
 
 BASE_URL = "https://data.gdeltproject.org/gdeltv2/"
-USER_AGENT = "undercurrent-research/0.1 (local portfolio project)"
+USER_AGENT = "research-client/0.1"
 MAX_CONNECTIONS = 4
 MAX_ATTEMPTS = 5
 BACKOFF_START_S = 5.0

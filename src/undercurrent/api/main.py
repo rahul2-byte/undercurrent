@@ -21,6 +21,7 @@ from undercurrent.api import (
     forecast,
     live,
     moves,
+    threads,
     trades,
     wallets,
     wash,
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(wallets.router, prefix="/api")
     app.include_router(explain.router, prefix="/api")
     app.include_router(live.router, prefix="/api")
+    app.include_router(threads.router, prefix="/api")
     app.include_router(evaluation.router, prefix="/api")
     app.include_router(forecast.router, prefix="/api")
     return app

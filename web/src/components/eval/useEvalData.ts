@@ -18,6 +18,11 @@ export interface EvalData {
   coming: ApiState<Json>;
   /** Trader scores with the price level taken out (decision 0018). */
   adjusted: ApiState<Json>;
+  /** The source's clock against the chain's (decision 0020). */
+  clock: ApiState<Json>;
+  /** The live forecast on later orders, and the whole board on replayed days (decision 0021). */
+  predictions: ApiState<Json>;
+  record: ApiState<Json>;
 }
 
 export function useEvalData(): EvalData {
@@ -30,5 +35,8 @@ export function useEvalData(): EvalData {
     unseen: useApi<Json>("/api/eval/unseen"),
     coming: useApi<Json>("/api/eval/move-coming"),
     adjusted: useApi<Json>("/api/eval/traders-adjusted"),
+    clock: useApi<Json>("/api/eval/block-times"),
+    predictions: useApi<Json>("/api/eval/live-forecast"),
+    record: useApi<Json>("/api/eval/live-record"),
   };
 }

@@ -205,6 +205,72 @@ def process_chunk(args: tuple) -> dict:
 # Aggregation
 # ------------------------------------------------------------------------------------------
 
+_FORKED: tuple = ()  # what the workers of `expected_markets` read; set just before they start
+UNIT_COST = 2_000_000  # matrix entries read per unit of work
+
+
+def _expected_part(part: int) -> tuple[np.ndarray, np.ndarray]:
+    mat, market, big, small, units, parts = _FORKED
+    row_of_big = np.zeros(mat.shape[1])
+    where, value = [np.zeros(0, np.int64)], [np.zeros(0)]
+    for unit in units[part::parts]:
+        b = big[unit[0]]
+        span = slice(mat.indptr[b], mat.indptr[b + 1])
+        row_of_big[mat.indices[span]] = mat.data[span]
+        start = mat.indptr[small[unit]].astype(np.int64)
+        size = mat.indptr[small[unit] + 1] - start
+        pair = np.repeat(np.arange(len(unit)), size)
+        at = np.arange(len(pair)) + np.repeat(start - (np.cumsum(size) - size), size)
+        col = mat.indices[at]
+        term = mat.data[at] * row_of_big[col]
+        row_of_big[mat.indices[span]] = 0.0
+        keep = np.flatnonzero(term)
+        mu = np.zeros(len(unit))
+        if len(keep):
+            pair, mk, term = pair[keep], market[col[keep]], term[keep]
+            # the columns are in market order, so the days of one market lie next to each other
+            first = np.flatnonzero(np.r_[True, (np.diff(pair) != 0) | (np.diff(mk) != 0)])
+            lam = np.add.reduceat(term, first)
+            mu = np.bincount(pair[first], weights=-np.expm1(-lam), minlength=len(unit))
+        where.append(unit)
+        value.append(np.maximum(mu, 1e-9))
+    return np.concatenate(where), np.concatenate(value)
+
+
+def expected_markets(mat, market: np.ndarray, ui: np.ndarray, vi: np.ndarray, workers: int = 6
+                     ) -> np.ndarray:
+    """The null expectation mu of every pair of rows (ui, vi) of the wallet x market-day matrix;
+    `market` gives the market of each column and must not decrease.
+
+    This was nearly all of the run time of `detect-wash`. The product is symmetric, so the busier
+    wallet of a pair is laid out once as a full row and only the quieter one is read per pair; the
+    pairs are shared by forked workers, which read the same matrix in memory."""
+    global _FORKED
+    mat.eliminate_zeros()
+    mat.sort_indices()
+    size = np.diff(mat.indptr)
+    swap = size[ui] < size[vi]
+    big, small = np.where(swap, vi, ui), np.where(swap, ui, vi)
+    order = np.argsort(big, kind="stable")
+    unit_no = np.cumsum(size[small[order]], dtype=np.int64) // UNIT_COST
+    cut = np.flatnonzero((np.diff(big[order]) != 0) | (np.diff(unit_no) != 0)) + 1
+    units = [u for u in np.split(order, cut) if len(u)]
+    parts = workers * 16 if len(units) > 1000 else 1
+    _FORKED = (mat, market, big, small, units, parts)
+    out = np.zeros(len(ui))
+    try:
+        if parts == 1:
+            done = [_expected_part(0)]
+        else:
+            with mp.get_context("fork").Pool(workers) as pool:
+                done = pool.map(_expected_part, range(parts), chunksize=1)
+    finally:
+        _FORKED = ()
+    for where, value in done:
+        out[where] = value
+    return out
+
+
 def link_pairs(con: duckdb.DuckDBPyConnection, work: Path, kind: str, md_limit_note: str = ""
                ) -> dict:
     """Significant co-trading pairs from the coinc-<kind>-*.parquet files (kind real, nullN or
@@ -264,7 +330,7 @@ def link_pairs(con: duckdb.DuckDBPyConnection, work: Path, kind: str, md_limit_n
     maybe = pairs["n_markets"] / np.maximum(pairs["mu_lb"], 1e-9) >= LINK_MIN_LIFT
     expected = np.maximum(pairs["mu_lb"], 1e-9).astype(float)
     # exact mu for the pairs that could still pass: with x_u(g) = sqrt(P_g) n_u(g) as a sparse row,
-    # x_u(g) x_v(g) is the market-day term; a 0/1 matrix sums the days of each market. (A SQL join
+    # x_u(g) x_v(g) is the market-day term, summed over the days of each market. (A SQL join
     # of every candidate with the market-days both wallets share runs for hours on bot-like wallets.)  # noqa: E501
     from scipy.sparse import csr_matrix
 
@@ -277,23 +343,14 @@ def link_pairs(con: duckdb.DuckDBPyConnection, work: Path, kind: str, md_limit_n
     ng = len(gids)
     mat = csr_matrix(
         (np.concatenate([root * cols["n_plus"], root * cols["n_minus"]]),
-         (np.concatenate([wi, wi]), np.concatenate([gi, gi + ng]))),
+         (np.concatenate([wi, wi]), np.concatenate([2 * gi, 2 * gi + 1]))),
         shape=(len(wallets), 2 * ng))
     del cols, wi, gi, root
-    mkt, minv = np.unique(gids // links.GID_MULT, return_inverse=True)
-    kmat = csr_matrix((np.ones(2 * ng), (np.arange(2 * ng), np.concatenate([minv, minv]))),
-                      shape=(2 * ng, len(mkt)))
+    market = np.repeat(gids // links.GID_MULT, 2)  # gids are sorted, so this never decreases
     idx = np.flatnonzero(maybe)
     ui = np.searchsorted(wallets, pairs["u"][idx])
     vi = np.searchsorted(wallets, pairs["v"][idx])
-    order = np.argsort(ui, kind="stable")
-    cut = np.flatnonzero(np.diff(ui[order])) + 1
-    for grp in np.split(order, cut):
-        if len(grp):
-            row = mat[int(ui[grp[0]])]
-            lam = (mat[vi[grp]].multiply(row) @ kmat).tocsr()
-            lam.data = -np.expm1(-lam.data)
-            expected[idx[grp]] = np.maximum(np.asarray(lam.sum(axis=1)).ravel(), 1e-9)
+    expected[idx] = expected_markets(mat, market, ui, vi)
     res = {"u": pairs["u"], "v": pairs["v"], "n_markets": pairs["n_markets"],
            "n_coinc": pairs["n_coinc"], "expected": expected, "screened_out": ~maybe}
     u, v = res["u"], res["v"]

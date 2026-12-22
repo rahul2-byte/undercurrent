@@ -6,6 +6,10 @@ one row per taker order. Like the moves, the file is read with DuckDB's `read_pa
 same queries and checked on every request, so every endpoint returns empty results before
 `score-trades` has run. User input is only ever a bound parameter; the score column and order
 come from a fixed whitelist.
+
+The pre-move list comes from a second file when it exists: derived/premove_scores.parquet has the
+same rows with the rebuilt model's probability (decision 0016), only for orders later than
+everything that model was trained on.
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from undercurrent.api.schemas import (
     UnusualOrderRow,
     UnusualPage,
 )
-from undercurrent.trades.core import HORIZON_S, LOG_SHIFT
+from undercurrent.trades.core import HORIZON_S, LOG_SHIFT, V2_FROM_TS
 
 router = APIRouter()
 
@@ -41,6 +45,14 @@ PRE_MOVE_LIMIT = 10
 def _scores_source() -> str | None:
     """`read_parquet('...')` for the derived scores file, or None when it does not exist yet."""
     path = config.trade_scores_path()
+    if not path.exists():
+        return None
+    return "read_parquet('" + str(path).replace("'", "''") + "')"
+
+
+def _premove_source() -> str | None:
+    """The rebuilt model's file, or None when `score-premove` has not run."""
+    path = config.premove_scores_path()
     if not path.exists():
         return None
     return "read_parquet('" + str(path).replace("'", "''") + "')"
@@ -63,9 +75,12 @@ def unusual_trades(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> UnusualPage:
     """The feed: scored orders, most unusual (model a) or most pre-move-like (model b) first."""
-    src = _scores_source()
+    rebuilt = _premove_source() if model == "b" else None
+    src = rebuilt or _scores_source()
     if src is None:
         return UnusualPage(total=0, limit=limit, offset=offset, model=model, items=[])
+    if rebuilt:
+        window = None  # every order of the file is in one window
     col = SCORE_COL[model]
     where, params = ["s.usd >= ?"], [min_usd]
     if window:
@@ -79,17 +94,21 @@ def unusual_trades(
         params += [like, like]
     clause = " AND ".join(where)
     total = db.execute(f"SELECT count(*) {frm} WHERE {clause}", params).fetchone()[0]
-    items = _feed_rows(db, frm, clause, params, col, limit, offset)
+    items = _feed_rows(db, frm, clause, params, col, limit, offset, rebuilt is not None)
     names = _market_names(db, {r["market_id"] for r in items})
     nameless = {"question": None, "event_title": None}
     out = [UnusualOrderRow(**r, **names.get(r["market_id"], nameless)) for r in items]
-    return UnusualPage(total=total, limit=limit, offset=offset, model=model, items=out)
+    return UnusualPage(total=total, limit=limit, offset=offset, model=model, items=out,
+                       premove_model="rebuilt" if rebuilt else "first",
+                       from_ts=V2_FROM_TS if rebuilt else None)
 
 
-def _feed_rows(db, frm: str, clause: str, params: list, col: str, limit: int, offset: int):
+def _feed_rows(db, frm: str, clause: str, params: list, col: str, limit: int, offset: int,
+               rebuilt: bool = False):
     cols = ("s.market_id, s.\"window\", s.ts, s.block_number, s.log_index, s.taker, "
             "s.direction::INTEGER AS direction, s.usd, s.price, s.n_fills, "
             "s.label::INTEGER AS label, s.split, s.score_a, s.prob_b, s.reasons")
+    cols += ", s.prob_first" if rebuilt else ""
     return rows(
         db,
         f"SELECT {cols} {frm} WHERE {clause} "
@@ -118,13 +137,13 @@ def market_unusual_trades(
 ) -> MarketUnusual:
     """The top-scored orders of one market (for the chart markers and the market's table)."""
     _require_market(db, market_id)
-    src = _scores_source()
-    found = [] if src is None else rows(
-        db,
-        f"SELECT {ORDER_COLS} FROM {src} WHERE market_id = ? AND usd >= ? "
-        f"ORDER BY {SCORE_COL[model]} DESC, usd DESC, block_number, log_index LIMIT ?",
-        [market_id, min_usd, limit],
-    )
+    query = (f"WHERE market_id = ? AND usd >= ? ORDER BY {SCORE_COL[model]} DESC, usd DESC, "
+             "block_number, log_index LIMIT ?")
+    values, found = [market_id, min_usd, limit], []
+    if model == "b" and (rebuilt := _premove_source()):
+        found = rows(db, f"SELECT {ORDER_COLS}, prob_first FROM {rebuilt} {query}", values)
+    if not found and (src := _scores_source()):  # a market that ended before the rebuilt file
+        found = rows(db, f"SELECT {ORDER_COLS} FROM {src} {query}", values)
     return MarketUnusual(market_id=market_id, model=model,
                          orders=[UnusualOrder(**r) for r in found])
 
@@ -132,13 +151,16 @@ def market_unusual_trades(
 def pre_move_orders(db, mv: Move) -> list[PreMoveOrder]:
     """Same-direction orders in the 6 hours before the move's start trade, best prob_b first.
     "Before" is chain order: the order's (block, log index) is earlier than the start trade's."""
-    src = _scores_source()
+    # The rebuilt model, when its file covers the whole 6 hours before the move.
+    rebuilt = _premove_source() if mv.start_ts - HORIZON_S >= V2_FROM_TS else None
+    src = rebuilt or _scores_source()
     if src is None:
         return []
     start_key = mv.start_block * (1 << LOG_SHIFT) + mv.start_log_index
     found = rows(
         db,
-        f"SELECT {ORDER_COLS} FROM {src} WHERE market_id = ? AND direction = ? "
+        f"SELECT {ORDER_COLS}{', prob_first' if rebuilt else ''} FROM {src} "
+        f"WHERE market_id = ? AND direction = ? "
         f"AND ts >= ? AND ts <= ? AND {_order_key_sql()} < ? "
         f"ORDER BY prob_b DESC, usd DESC, block_number, log_index LIMIT ?",
         [mv.market_id, 1 if mv.direction == "up" else -1, mv.start_ts - HORIZON_S, mv.start_ts,
@@ -155,4 +177,14 @@ def trade_anomaly_eval() -> dict:
     if not path.exists():
         raise HTTPException(status_code=404,
                             detail="trade anomaly evaluation not found; run score-trades")
+    return json.loads(path.read_text())
+
+
+@router.get("/eval/premove")
+def premove_eval() -> dict:
+    """Both pre-move models on every order after 26 November (derived/eval/premove_eval.json)."""
+    path = config.premove_eval_path()
+    if not path.exists():
+        raise HTTPException(status_code=404,
+                            detail="pre-move evaluation not found; run score-premove")
     return json.loads(path.read_text())
