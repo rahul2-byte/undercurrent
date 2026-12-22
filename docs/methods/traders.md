@@ -95,6 +95,133 @@ the top-decile cut recomputed.
   *estimate*; it is not a clear winner as a *ranking*.
 - The 6 h horizon, the thresholds and all baselines were fixed before p2 was looked at; nothing was tuned on p2.
 
+## Better rankings, price level, and copying ([decision 0018](../decisions/0018-trader-ranking.md))
+
+Commands: `uv run python scripts/eval_trader_ranking.py --pair dev --out FILE.json` (and `--pair unseen`).
+Every order is compared with the average order of the same period at the same side price and
+direction; "price part" is what that average alone gives, "excess" is the rest. Dev pair (part 1 to
+part 2, 23,532 wallets; 95% ranges from resampling wallets). Gap = average 6 h edge of the top tenth
+minus the rest.
+
+| Ranking from part 1 | Gap [range] | Price part | Excess | Top 500 still positive |
+|---|---|---|---|---|
+| Learned (`gbm_d3_rank`, out of fold) | +0.415 [0.390, 0.444] | +0.304 | +0.111 | 78% |
+| Price level only (no results used) | +0.354 [0.322, 0.388] | +0.345 | +0.010 | 62% |
+| Hit rate | +0.335 [0.298, 0.373] | +0.219 | +0.116 | 65% |
+| Cluster-robust t | +0.291 [0.257, 0.323] | +0.188 | +0.103 | 67% |
+| Shrunk edge | +0.264 [0.231, 0.298] | +0.194 | +0.069 | 67% |
+| Price-adjusted hit rate, shrunk | +0.224 [0.190, 0.258] | +0.087 | +0.137 | 59% |
+| Price-adjusted edge, shrunk | +0.171 [0.141, 0.198] | -0.010 | +0.181 | 44% |
+
+All evaluated wallets: 36% positive. Most of the headline persistence is price level: wallets that
+buy at high prices keep doing so, and such orders score better in log-odds whoever places them. A
+smaller part is left after removing it.
+
+**One clean test** (scored on 1 September to 13 October, measured on part 1, ranker fixed beforehand,
+26,821 wallets): learned +0.401 [0.377, 0.425], hit rate +0.329 [0.299, 0.359], shrunk edge +0.313
+[0.286, 0.338]. The learned ranking wins, but after removing price level it does not (+0.091 against
++0.114). Price-adjusted edge and hit rate still separate wallets there (+0.215 and +0.169 in
+price-adjusted edge).
+
+**Could you copy them?** Not on this evidence. A follower who enters 5 minutes after each order and
+holds to 6 hours, on the top 500 of the learned ranking, gets -1.3 cents per share [-1.7, -0.9]
+before any cost (all wallets: -0.8), so -2.3 and -3.3 cents after 1 and 2 cents of cost. No
+ranking tried has a follower result whose range is above zero; the best point value among the top
+100 (raw mean, +0.8 cents [-1.6, +3.0]) is not distinguishable from zero. This covers only orders
+with a trade in the following 5 minutes, and ignores the spread and the follower's own price impact.
+In the clean test the learned ranking's top 500 got -0.8 cents [-1.2, -0.4] before cost, and again no
+ranking's follower range was above zero (best top-100 point value +1.2 [-0.2, 3.0]).
+
+## After the price is taken out (the follow-up to decision 0018)
+
+Command: `uv run undercurrent score-wallets-adjusted` (about 20 minutes with all checks, `--no-checks`
+skips calibration and bucket widths). Code: `wallets/adjusted.py`. Outputs, both new files:
+`wallet_scores_adjusted.parquet` and `eval/traders_adjusted_eval.json` (every number below).
+
+Each order's 6 h markout minus the average markout of all orders of the **same period** at the same
+side price (16 buckets, those of `ranking.py`) and direction. Then the same statistics as above on
+the difference: USD-weighted mean, market-cluster standard error, shrinkage, hit rate minus the hit
+rate expected at those prices, sign-flip p and BH q at 10%. "Before" below is the unadjusted test,
+"after" the adjusted one.
+
+### How many wallets pass the luck check
+
+"Made-up wallets" (placebo) keep a real wallet's markets, order sizes and prices, but in each
+(market, price bucket) get the markout of one random order of the same bucket. They have no skill,
+so what they pass is what the test gives away (mean of 3 draws).
+
+| Period | Tested | Before | After | Both | Only before | Only after | Made-up, before | Made-up, after |
+|---|---|---|---|---|---|---|---|---|
+| p1 | 26,218 | 417 | 747 | 169 | 248 | 578 | 228 | 50 |
+| p2 | 17,735 | 238 | 438 | 106 | 132 | 332 | 122 | 34 |
+| election_2024 | 24,826 | 3 | 2,633 | 3 | 0 | 2,630 | 0 | 563 |
+| recent_2026 | 37,434 | 545 | 1,300 | 242 | 303 | 1,058 | not run | not run |
+
+- **More than half of the old count can come from price alone** (228 of 417 in p1). Wallets that
+  pass only before buy high: median 72c, 56% above 70c, against 49c and 8% for all tested.
+- **The count after price is NOT a count of skilled wallets.** A large share of orders see no price
+  change (22% in p1, 33% in 2024) while the average order at a price loses a little (heavy left
+  tail). A wallet in quiet markets then beats the average in every market without gaining
+  anything, and a sign-flip test reads that consistency as evidence. 1,965 of the 2,633 passers
+  in 2024 have a mean markout within 0.02 of zero; in p1 it is 154 of 747, and the median own
+  result of the "only after" wallets is +0.003.
+- **So the set to rely on is "both"**: price moved the wallet's way beyond luck, and more than its
+  prices explain beyond luck.
+
+### Is the null calibrated?
+
+Share of tested wallets with p < 0.05 (nominal 5%):
+
+| | p1 | p2 | election_2024 |
+|---|---|---|---|
+| Real adjusted sums, random signs | 5.0% | 5.1% | 4.9% |
+| Made-up wallets, adjusted test | 4.7% | 4.8% | **8.3%** |
+| of those buying above 70c | **10.4%** | **11.9%** | 7.6% |
+| Made-up wallets, unadjusted test, above 70c | **24.5%** | **23.3%** | 4.4% |
+
+The test machinery is right (random signs give the nominal rate). Its assumption, that with no skill
+a market's net result is as likely above as below zero, is not: excess markouts are skewed. After
+adjustment it is about right overall in the recent window, too generous for buyers of favourites,
+and clearly too generous in 2024. The made-up wallets draw each market independently, so they do
+not show the quiet-market effect above in full.
+
+### Does it persist?
+
+Wallets active in p1 (10 orders, 5 markets) and p2 (10 orders, 3 markets): 23,532. Share still
+positive in p2 (95% ranges from resampling wallets):
+
+| Passed in p1 | Wallets | p2 markout > 0, price in | p2 markout > 0, after price |
+|---|---|---|---|
+| Before (the old 76%) | 337 | 76% [71, 80] | 65% [60, 70] |
+| Both | 138 | 78% [72, 86] | 78% [71, 84] |
+| After | 580 | 48% [44, 52] | 79% [75, 82] |
+| Only before | 199 | 74% [68, 80] | 56% [49, 63] |
+| Only after | 442 | 39% [34, 43] | 79% [75, 83] |
+| All | 23,532 | 36% [35, 37] | 45% [44, 46] |
+
+- **The headline weakens, it does not disappear.** The same 337 wallets led all wallets by 40
+  points with the price in and by 20 points with it out.
+- "Only after" wallets stay above the average at their prices (79%) but mostly do not gain (39%,
+  like everyone): that is persistence in the kind of market they trade, or in low costs.
+- On markets that opened after p1 (22,081 wallets), after price: before 59%, both 65%, all 44%.
+
+### Checks on the baseline
+
+- Bucket width 1c / 2c / 5c instead of the 16 buckets: p1 "after" count 734 / 638 / 572 (16
+  buckets: 747), "both" 163 / 177 / 185 (169); passers still positive in p2 77% to 80%; rank
+  correlation of the adjusted edge at least 0.976.
+- Leaving each wallet's own orders out of its baseline: the same counts (747, 169), although one
+  wallet holds up to 77% of one (thin) price cell.
+
+### Limits
+
+- Only side price and direction are held equal. Sport, time to the end and how fast a market moves
+  stay in the difference.
+- "Better than its prices suggest" is in log-odds and is not profit.
+- Unadjusted and adjusted tests share one assumption (symmetry) that the data does not meet; the
+  p2 persistence numbers, which need no such assumption, carry more weight than the counts.
+- No made-up-wallet count was computed for the "both" set.
+
 ## Unusual-trader score
 An Isolation Forest (300 trees x 256 rows) on 12 standardised wallet features (log orders / markets / USD / mean
 order size, concentration, top-market share, log age, pre-move share, maker share, clipped 6 h markout, hit rate,
@@ -137,6 +264,10 @@ the strongest wallets read "top 5%" there; read the q-value instead.
   `stages.py` (workers: markouts per market chunk, wallet sums per address bucket, one fills scan), `scores.py`
   (period statistics, Isolation Forest, reasons), `evaluate.py` (persistence and baselines), `run.py` (orchestration,
   guards, evaluation file), `periods.py` (period definitions).
+- `adjusted.py`: the price-adjusted scores, calibration and comparison (above). The API adds
+  `edge_adj`, `q_adj` and friends when its file exists (sort `edge_adjusted`, the website's default;
+  its "unlikely to be luck" filter needs a pass both before and after), and serves
+  `GET /api/eval/traders-adjusted` and `GET /api/eval/trader-ranking`.
 - `api/wallets.py`: `GET /api/wallets` (sort unusual / edge / volume; min_orders, significant_only, q prefix, window,
   limit, offset; window is `recent_2026`, `p1`, `p2` or `election_2024`), `GET /api/wallets/{address}`,
   `GET /api/eval/traders`. All read parquet inside the query and degrade to empty or 404 when a file is missing; the

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from undercurrent import config
 
 
@@ -35,3 +37,16 @@ def test_some_present_some_broken(client):
     assert not items["trade-anomaly"]["available"]
     # the individual endpoints still serve their files
     assert client.get("/api/eval/moves").json()["generated_at"].startswith("2026-12-17")
+
+
+@pytest.mark.parametrize(("name", "file"), [
+    ("unseen", "unseen_eval"), ("move-coming", "move_coming_check"),
+    ("move-variant", "move_variant_eval"),
+])
+def test_results_made_by_scripts(client, name, file):
+    missing = client.get(f"/api/eval/{name}")
+    assert missing.status_code == 404 and "uv run scripts/" in missing.json()["detail"]
+    path = config.derived_dir() / "eval" / f"{file}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"window": "autumn_2026"}))
+    assert client.get(f"/api/eval/{name}").json() == {"window": "autumn_2026"}

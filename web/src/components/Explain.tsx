@@ -104,7 +104,7 @@ export default function Explain({
   const r = data.rule_explanation;
   return (
     <>
-      <div className="explain-card">
+      <div className="card explain-card">
         <h3>
           Rule-based
           <span className={`driver ${r.driver}`}>{DRIVER_LABELS[r.driver]}</span>
@@ -114,7 +114,7 @@ export default function Explain({
         </h3>
         <Body e={r} shown={shown} onPick={onPick} active={active} />
       </div>
-      <div className="explain-card">
+      <div className="card explain-card">
         <h3>LLM explanation</h3>
         <LLMPanel llm={data.llm} shown={shown} onPick={onPick} active={active} />
       </div>

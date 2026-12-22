@@ -1,5 +1,7 @@
 # 0014: A black and white site that leads with what was found
 
+> Replaced by [0015](0015-paper-water-and-a-boat.md) on 2026-12-22. Kept for the reasoning.
+
 ## Context
 A first-time visitor could not tell what the site was about. The overview opened with counts and
 tables, pages defined metrics instead of stating results, the same thing had several names, terms

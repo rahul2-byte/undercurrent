@@ -1,0 +1,535 @@
+/* The data pages (orders, traders, wash-like volume): the tested finding at the top, the row of
+   filters, calm tables that become short stacked rows on a phone, and the panels of one trader and
+   one group. Only tokens from styles.css; amber is used for wash-like volume alone. */
+
+/* The finding --------------------------------------------------------------- */
+
+.finding-note {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr) minmax(0, 300px);
+  gap: 0 var(--s3);
+  overflow: hidden;
+  margin: 0 0 var(--s4);
+}
+.finding-note.no-numbers {
+  grid-template-columns: 264px minmax(0, 1fr);
+}
+.finding-note-scene {
+  position: relative;
+  min-height: 112px;
+}
+/* Anchored on the right and never narrower than its own shape, so the boat is not cut off. */
+.finding-note-scene {
+  overflow: hidden;
+}
+.finding-note-scene .scene {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: auto;
+  min-width: 100%;
+  height: 100%;
+  aspect-ratio: 320 / 104;
+}
+.finding-note-text {
+  align-self: center;
+  padding: var(--s2) 0;
+}
+.finding-note.no-numbers .finding-note-text {
+  padding-right: 20px;
+}
+.finding-note p {
+  margin: 0;
+}
+.finding-note-q {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s1);
+  color: var(--muted);
+  font-size: 14px;
+}
+.finding-note-claim {
+  margin-top: 4px !important;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.finding-note-line {
+  margin-top: 4px !important;
+  color: var(--text-2);
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.finding-note-numbers {
+  align-self: center;
+  padding: var(--s2) 20px var(--s2) 0;
+  font-size: 13px;
+}
+.finding-note-numbers > p {
+  color: var(--muted);
+}
+.finding-note-numbers dl {
+  margin: 4px 0 0;
+}
+.finding-note-numbers dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+.finding-note-numbers dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Filters and the line under them -------------------------------------------- */
+
+.controls.filters {
+  margin: 0;
+}
+.filters input[type="search"] {
+  width: 232px;
+}
+.filters .toggle {
+  margin-right: var(--s1);
+}
+.listbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: 36px;
+  margin: var(--s2) 0 var(--s1);
+  color: var(--muted);
+  font-size: 14px;
+}
+.listbar > p {
+  margin: 0;
+  max-width: 90ch;
+}
+.listbar .pager {
+  margin-left: auto;
+}
+.listbar details.howto {
+  margin: 0;
+  border: 0;
+  color: var(--text);
+}
+.listbar details.howto > summary {
+  padding: 6px 0;
+}
+.listbar details.howto[open] {
+  flex: 0 0 100%;
+  order: 1; /* the key opens on its own line, under the sort note and the pager */
+}
+.key-line {
+  max-width: 110ch;
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+  font-size: 13px;
+}
+.key-line strong {
+  color: var(--text);
+}
+
+/* Tables: the name and the one number that matters are strongest ------------- */
+
+table.d-table td {
+  color: var(--text-2);
+}
+table.d-table td.lead,
+table.d-table td.hot,
+table.d-table .amount {
+  color: var(--text);
+}
+table.d-table td.lead,
+table.d-table .amount {
+  font-weight: 500;
+}
+table.d-table td.hot {
+  font-weight: 600;
+}
+table.d-table td.wide a {
+  color: var(--text);
+}
+table.d-table td.quiet {
+  color: var(--muted);
+}
+table.d-table td.share-cell > span:first-child {
+  display: inline-block;
+  width: 40px;
+}
+@media (min-width: 1200px) {
+  table.d-table td .reasons {
+    min-width: 340px; /* a reason is a sentence: give it room before the market's name */
+  }
+}
+
+@media (max-width: 700px) {
+  table.d-table,
+  table.d-table tbody {
+    display: block;
+  }
+  table.d-table thead {
+    display: none;
+  }
+  table.d-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px var(--s2);
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  table.d-table tbody tr:hover {
+    background: none;
+  }
+  table.d-table td,
+  table.d-table td.num + td:not(.num) {
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  table.d-table td.full {
+    flex: 0 0 100%;
+  }
+  table.d-table td.full .reasons {
+    min-width: 0;
+    max-width: none;
+  }
+  table.d-table td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  /* the second line of a value (a range, the price) stays beside it */
+  table.d-table .amount + .sub,
+  table.d-table td[data-label] > .sub {
+    display: inline;
+    margin-left: 6px;
+  }
+  .finding-note,
+  .finding-note.no-numbers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .finding-note,
+  .finding-note.no-numbers {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .finding-note-numbers {
+    grid-column: 1 / -1; /* under both, so the picture stays low enough to show the boat */
+    padding: 12px 20px var(--s2);
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 700px) {
+  .finding-note-scene {
+    height: 104px;
+    min-height: 0;
+  }
+  .finding-note-text,
+  .finding-note.no-numbers .finding-note-text {
+    padding: var(--s2);
+  }
+  .finding-note-numbers {
+    padding: 0 var(--s2) var(--s2);
+  }
+  .filters input[type="search"] {
+    width: 100%;
+  }
+  .filters .toggle {
+    width: 100%;
+  }
+}
+
+/* One trader ---------------------------------------------------------------- */
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s2);
+}
+.who .addr-link {
+  font-size: 17px;
+}
+.who button.addr-copy {
+  opacity: 1;
+}
+.who > .mono {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.stats.key-figures {
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  margin: var(--s2) 0 var(--s4);
+}
+.edge-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s3) var(--s5);
+  padding: var(--s3);
+}
+.edge-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s3) var(--s5);
+  padding: var(--s3);
+}
+.edge-pair-head,
+.edge-pair-why {
+  grid-column: 1 / -1;
+}
+.edge-pair-head {
+  font-size: 17px;
+  font-weight: 600;
+}
+.edge-pair-why {
+  margin: 0;
+  max-width: 90ch;
+  color: var(--text-2);
+}
+/* Two classes, as for .edge-card below. */
+.edge-pair + .edge-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.edge-value {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.interval {
+  position: relative;
+  height: 48px;
+  margin-top: var(--s1);
+}
+.interval i {
+  position: absolute;
+}
+.interval-rail {
+  top: 15px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--border);
+}
+.interval-zero {
+  top: 4px;
+  left: 50%;
+  width: 1px;
+  height: 24px;
+  background: var(--border-strong);
+}
+.interval-span {
+  top: 12px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--w2);
+}
+.interval-dot {
+  top: 9px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--blue);
+}
+.interval-dot.open {
+  border-color: var(--muted);
+  background: var(--card);
+}
+.interval > span {
+  position: absolute;
+  top: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: 12px;
+}
+.edge-verdict > strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+.edge-verdict > p {
+  margin: 4px 0 var(--s2);
+  max-width: 56ch;
+  color: var(--text-2);
+}
+.edge-q {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1);
+  font-size: 20px;
+  font-weight: 500;
+}
+/* Two classes: styles.css loads after this file and would win a tie. */
+.edge-card + .edge-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.edge-reasons.reasons {
+  max-width: none;
+}
+.wallet-chart {
+  padding: var(--s1) var(--s1) 0;
+}
+
+/* Wash-like volume ---------------------------------------------------------- */
+
+.wash-lead {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4) var(--s5);
+  padding: var(--s3);
+  border-radius: var(--r2);
+  background: var(--a1);
+}
+.wash-lead h2 {
+  margin: 0 0 var(--s1);
+  font-size: 15px;
+}
+.wash-lead p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.wash-lead p.wash-big {
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.028em;
+}
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px var(--s2);
+  padding: 4px 0;
+  font-size: 14px;
+}
+.share-row b {
+  font-weight: 600;
+}
+.share-bar {
+  flex: 0 0 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--card);
+}
+.share-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--a3);
+}
+@media (max-width: 900px) {
+  .wash-lead,
+  .edge-card,
+  .edge-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* One group ----------------------------------------------------------------- */
+
+.group-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--s4) var(--s5);
+  align-items: start;
+}
+.group-facts {
+  margin: 0;
+}
+.group-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.group-facts > div:first-child {
+  padding-top: 0;
+}
+.group-facts dt {
+  color: var(--text-2);
+}
+.group-facts dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+.group-grid h2 {
+  margin: var(--s4) 0 var(--s1);
+  font-size: 17px;
+}
+.why {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.why li + li {
+  margin-top: var(--s1);
+}
+.group-graph {
+  margin: 0;
+  padding: 20px;
+}
+.group-graph h2 {
+  margin: 0;
+}
+.group-graph figcaption p {
+  margin: 4px 0 var(--s2);
+  font-size: 14px;
+}
+.group-graph .graph-wrap svg {
+  max-height: 440px;
+  margin: 0 auto;
+}
+.group-graph .graph-info {
+  margin-top: var(--s2);
+}
+.group-graph .graph-label {
+  stroke: var(--card);
+}
+.graph-node.hot-node {
+  fill: var(--a3);
+  stroke: var(--a3);
+}
+a:focus-visible .graph-node.hot-node,
+.graph-node.hot-node:hover {
+  stroke: var(--text);
+}
+@media (max-width: 900px) {
+  .group-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .edge-card + .edge-grid,
+  .edge-pair + .edge-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats.key-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

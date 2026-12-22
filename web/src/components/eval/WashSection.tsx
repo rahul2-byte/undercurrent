@@ -65,7 +65,6 @@ export default function WashSection({ state, finding }: { state: ApiState<Json>;
   return (
     <Section
       id="wash"
-      area="4. Wash-like volume"
       finding={finding}
       state={state}
       command="detect-wash"
@@ -96,9 +95,9 @@ export default function WashSection({ state, finding }: { state: ApiState<Json>;
               title="Share of market-maker look-alikes wrongly flagged"
               desc="False-positive rate on planted patterns that imitate legitimate market making, with 95% intervals."
               rows={[
-                inj("Two market makers", "decoys_false_positive.decoy_mm_pair_inventory", "hatch"),
-                inj("Maker group and customers", "decoys_false_positive.decoy_mm_group_inventory", "hatch"),
-                inj("One maker, many customers", "decoys_false_positive.decoy_mm_intermediary", "hatch"),
+                inj("Two market makers", "decoys_false_positive.decoy_mm_pair_inventory", "wash"),
+                inj("Maker group and customers", "decoys_false_positive.decoy_mm_group_inventory", "wash"),
+                inj("One maker, many customers", "decoys_false_positive.decoy_mm_intermediary", "wash"),
               ]}
               xLabel="Share of look-alikes flagged"
               fmt={(x) => `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)}%`}

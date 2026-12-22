@@ -131,6 +131,7 @@ export interface WashEval {
   real_data: {
     by_group: Record<string, { markets: number; reported_usd: number; wash_usd: number; wash_share: number;
       self_usd: number; round_trip_usd: number; ring_usd: number }>;
+    wash_share_by_window?: Record<string, number>;
   };
   injection: {
     n_patterns: number;

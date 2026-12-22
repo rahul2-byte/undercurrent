@@ -134,6 +134,15 @@ is still late-market behaviour. It is a sanity check, not proof that the moves c
 information. The placebo uses only windows with a 5 pp change, which are rarer in quiet periods than in
 the moves themselves, so it is not a perfect match in volatility.
 
+## Optional second trigger (off by default)
+On planted jumps of 10 to 20 points the detector finds fewer than the baseline, because the market has
+no volatility scale yet or is noisy enough to keep z under 6. `core.SECOND_TRIGGER` adds a second way
+to become a candidate: at least 10 pp within 30 minutes, still there in the last 3 minutes that had
+trades, with z >= 2. Merge, start and kind are unchanged. On the `eval` markets it finds 65.5% of
+planted jumps instead of 61.2% (10-20 pp: 73.6% instead of 65.7%, baseline 77.3%), with 17% more lasting
+false alarms (0.0178 instead of 0.0152 per market-day). That is why it is not the default. The numbers,
+including the unseen window, are in [decision 0017](../decisions/0017-second-trigger-for-moves.md).
+
 ## Limitations
 - The 30-minute carry limit means illiquid markets are only seen while trading; jumps after a quiet
   gap have no valid reference price and are missed. Recall is conditional on a tradable site

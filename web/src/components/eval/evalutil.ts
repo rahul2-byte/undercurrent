@@ -81,3 +81,8 @@ export function frate(x: number | null): string {
 export function fdate(iso: string | null): string {
   return iso ? iso.slice(0, 10) : NA;
 }
+
+/** "2026-09-04" as "4 September 2026". */
+export function fday(iso: string | null): string {
+  return iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : NA;
+}

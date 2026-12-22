@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { fmtUsd } from "../format";
+import "../data.css";
 import type { WashMarketRow } from "./WashTypes";
 import { Meter } from "./Inline";
 import { TableWrap } from "./Page";
@@ -15,19 +16,21 @@ export function breakdown(m: { self_usd: number; round_trip_usd: number; ring_us
   return parts.join(", ") || "none";
 }
 
-// The bar is the wash-like share of a market's volume, hatched like wash-like volume everywhere.
+// The bar is the wash-like share of a market's volume, amber like wash-like volume everywhere. The
+// share is the number that matters, so it comes right after the market; the sums are quieter. On a
+// phone each market becomes a short block.
 export function WashMarketTable({ items }: { items: WashMarketRow[] }) {
   return (
     <TableWrap label="Markets with wash-like volume">
-      <table>
+      <table className="d-table">
         <thead>
           <tr>
             <th>Market</th>
             <th>
               <Term k="wash">Wash-like</Term> share of volume
             </th>
-            <th className="num">Reported</th>
             <th className="num">Wash-like</th>
+            <th className="num">Reported</th>
             <th className="num">What is left</th>
             <th>By pattern</th>
           </tr>
@@ -35,18 +38,24 @@ export function WashMarketTable({ items }: { items: WashMarketRow[] }) {
         <tbody>
           {items.map((m) => (
             <tr key={m.market_id}>
-              <td className="wide">
+              <td className="wide full">
                 <Link to={`/markets/${m.market_id}`}>{m.question ?? m.market_id}</Link>
                 {!m.is_focus && <span className="sub">short-horizon market</span>}
               </td>
-              <td className={`nowrap${m.wash_share >= 0.1 ? " hot" : ""}`}>
-                <span style={{ display: "inline-block", width: 40 }}>{fmtShare(m.wash_share)}</span>
-                <Meter share={m.wash_share} hatched width={120} />
+              <td className={`nowrap lead full share-cell${m.wash_share >= 0.1 ? " hot" : ""}`}>
+                <span>{fmtShare(m.wash_share)}</span>
+                <Meter share={m.wash_share} wash width={120} />
               </td>
-              <td className="num">{fmtUsd(m.reported_usd)}</td>
-              <td className="num">{fmtUsd(m.wash_usd)}</td>
-              <td className="num">{fmtUsd(m.adjusted_usd)}</td>
-              <td className="muted">{breakdown(m)}</td>
+              <td className="num" data-label="Wash-like">
+                {fmtUsd(m.wash_usd)}
+              </td>
+              <td className="num" data-label="Reported">
+                {fmtUsd(m.reported_usd)}
+              </td>
+              <td className="num" data-label="What is left">
+                {fmtUsd(m.adjusted_usd)}
+              </td>
+              <td className="quiet full">{breakdown(m)}</td>
             </tr>
           ))}
         </tbody>

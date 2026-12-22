@@ -15,8 +15,10 @@ filter rows inside them. That turns a 51 GB download into about 5 GB.
 Resumable: each row group is written to its own part file (temp file, then rename),
 and parts that already exist are skipped. Run it again after a failure.
 
-Usage: uv run scripts/download_data.py [--data-dir DIR] [--dry-run]
-DIR defaults to $UNDERCURRENT_DATA, or data/ in this repo.
+Usage: uv run scripts/download_data.py [--data-dir DIR] [--dry-run] [--window NAME START END]
+DIR defaults to $UNDERCURRENT_DATA, or data/ in this repo. `--window` fetches one other period (UTC
+days, end excluded) into its own DIR, for example the unseen test period of decision 0016:
+  uv run scripts/download_data.py --data-dir data/unseen --window autumn_2026 2026-09-01 2026-10-15
 """
 
 from __future__ import annotations
@@ -125,7 +127,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data-dir", default=os.environ.get("UNDERCURRENT_DATA", DEFAULT_DATA_DIR))
     ap.add_argument("--dry-run", action="store_true", help="only report what would be fetched")
+    ap.add_argument("--window", nargs=3, metavar=("NAME", "START", "END"),
+                    help="fetch this period instead of the two standard ones")
     args = ap.parse_args()
+    if args.window:
+        name, start, end = args.window
+        WINDOWS.clear()
+        WINDOWS[name] = (start, end)
     out_dir = Path(args.data_dir) / "raw"
     out_dir.mkdir(parents=True, exist_ok=True)
     fs = HfFileSystem()

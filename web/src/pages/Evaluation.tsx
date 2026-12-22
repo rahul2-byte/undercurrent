@@ -2,79 +2,69 @@ import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { MarkKey } from "../components/eval/charts";
 import ExplainerSection from "../components/eval/ExplainerSection";
-import { findings, Verdict } from "../components/eval/findings";
+import { findings } from "../components/eval/findings";
+import ForecastSection from "../components/eval/ForecastSection";
+import JumpNav from "../components/eval/JumpNav";
 import LiveSection from "../components/eval/LiveSection";
 import MovesSection from "../components/eval/MovesSection";
+import Scoreboard from "../components/eval/Scoreboard";
 import TradeSection from "../components/eval/TradeSection";
 import TradersSection from "../components/eval/TradersSection";
+import UnseenSection from "../components/eval/UnseenSection";
 import { useEvalData } from "../components/eval/useEvalData";
 import WashSection from "../components/eval/WashSection";
 import { fdate, str } from "../components/eval/evalutil";
-import { PageHead, TableWrap } from "../components/Page";
+import { PageHead } from "../components/Page";
 import "../eval.css";
 
-// The results page: what each detector was tested on, how it did against a simple alternative, and
-// where it falls short, in pipeline order. Every number is read from the /api/eval/* endpoints at
-// runtime; a missing file or field shows "n/a".
+// The results page, what a reader judges the work by: a scoreboard of the six questions, then for
+// each what was tested, how it did against a simple alternative and where it falls short, in
+// pipeline order. Every number is read from the /api/eval/* endpoints at runtime; a missing file or
+// field shows "n/a".
 export default function EvaluationPage() {
   const d = useEvalData();
   const list = findings(d);
-  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading || d.explainer.loading;
+  const anyLoading = d.moves.loading || d.trade.loading || d.traders.loading || d.wash.loading || d.explainer.loading || d.unseen.loading || d.coming.loading;
   const { hash } = useLocation();
   useEffect(() => {
-    if (hash && !anyLoading) document.getElementById(hash.slice(1))?.scrollIntoView();
+    if (!hash || anyLoading) return;
+    // Two frames: the charts above the target size themselves after their first layout.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" }));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [hash, anyLoading]);
   const f = (id: string) => list.find((x) => x.id === id)!;
 
   return (
     <>
       <PageHead title="Does any of it work?">
-        Nobody publishes a list of suspicious orders or wash trades, so there are no right answers to check against. Instead, every detector is tested on
+        Nobody publishes a list of truly unusual orders or wash trades, so there are no right answers to check against. Instead, every detector is tested on
         patterns we planted, on data where nothing happened, or on a later period, and compared with the simplest method that could do the same job.{" "}
         <Link to="/guide">How these tests work</Link>.
       </PageHead>
 
-      <TableWrap label="Summary of results">
-        <table className="score">
-          <thead>
-            <tr>
-              <th>Detector</th>
-              <th>Finding</th>
-              <th>Verdict</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((x) => (
-              <tr key={x.id}>
-                <td className="score-area">{x.area}</td>
-                <td>
-                  <a href={`#${x.id}`}>{x.loading ? "Loading…" : x.claim}</a>
-                </td>
-                <td>
-                  <Verdict f={x} />
-                </td>
-              </tr>
-            ))}
-            <tr>
-              <td>Live</td>
-              <td>
-                <a href="#live">Do the live detectors match the offline ones?</a> And <a href="#drift">has the data drifted</a>?
-              </td>
-              <td />
-            </tr>
-          </tbody>
-        </table>
-      </TableWrap>
+      <Scoreboard items={list} />
+      <p className="scoreboard-live">
+        Also tested: <a href="#unseen">Do the improvements hold on new data?</a> And running live: <a href="#live">Do the live detectors match the offline ones?</a> and <a href="#drift">Has the data drifted?</a>
+      </p>
+
+      <JumpNav
+        label="Parts of this page"
+        items={[...list.map((x): [string, string] => [x.id, x.area]), ["unseen", "Untouched weeks"], ["live", "Live"], ["drift", "Drift"]]}
+      />
       <MarkKey />
 
       <MovesSection state={d.moves} finding={f("moves")} />
       <TradeSection state={d.trade} finding={f("trade-anomaly")} />
+      <ForecastSection d={d} finding={f("move-coming")} />
       <TradersSection state={d.traders} finding={f("traders")} />
       <WashSection state={d.wash} finding={f("wash")} />
       <ExplainerSection state={d.explainer} finding={f("explainer")} />
+      <UnseenSection d={d} />
       <LiveSection />
 
-      <p className="muted eval-note" style={{ marginTop: "var(--s5)" }}>
+      <p className="muted eval-note eval-files">
         Evaluation files: moves {fdate(str(d.moves.data, "generated_at"))}, orders {fdate(str(d.trade.data, "generated_at"))}, traders{" "}
         {fdate(str(d.traders.data, "generated_at"))}, wash-like volume {fdate(str(d.wash.data, "generated_at"))}, explanations{" "}
         {fdate(str(d.explainer.data, "generated_at"))}.

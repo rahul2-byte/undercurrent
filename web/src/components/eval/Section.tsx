@@ -1,21 +1,24 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { ApiState } from "../../useApi";
+import { Calm, FloatScene } from "../Boat";
+import Loading from "../Loading";
 import { TableWrap } from "../Page";
 import { Figure } from "./charts";
 import { Verdict, type Finding } from "./findings";
 
 // Shared building blocks for the Results page. Every section reads in the same order: the question,
-// the answer, the catch, the chart; then further figures; then, folded away, how it was tested with
-// every number, and the limits. A reader can stop at any point and still have the right idea.
+// the answer, the claim; what held up and, with the same weight, the catch; the chart; then further
+// figures; then, folded away, how it was tested with every number, and the limits. A reader can
+// stop at any point and still have the right idea.
 
 interface SectionProps {
   id: string;
-  area: string;
-  /** the first five sections show a finding; the live sections pass their own title and text */
+  /** the first five sections show a finding; the live sections pass their own question, title and text */
   finding?: Finding;
+  question?: string;
   title?: string;
-  verdict?: Pick<Finding, "verdict" | "mark">;
+  verdict?: Pick<Finding, "verdict" | "floats">;
   intro?: ReactNode;
   state: ApiState<unknown>;
   command: string;
@@ -24,41 +27,64 @@ interface SectionProps {
   limits: ReactNode;
 }
 
-export function Section({ id, area, finding: f, title, verdict, intro, state, command, figures, detail, limits }: SectionProps) {
+export function Section({ id, finding: f, question, title, verdict, intro, state, command, figures, detail, limits }: SectionProps) {
   const missing = !state.loading && (state.error || !state.data);
+  const ask = f?.question ?? question;
+  const claim = f?.claim ?? title;
+  const answer = !missing && (f ?? verdict);
   return (
     <section id={id} className="eval-section" aria-labelledby={`${id}-h`}>
-      <p className="eval-area">{area}</p>
-      <div className="eval-head">
-        <h2 id={`${id}-h`}>{f?.claim ?? title}</h2>
-        {!missing && (f || verdict) && <Verdict f={f ?? verdict!} />}
-      </div>
-      {state.loading && <p className="state">Loading…</p>}
+      <header className={`eval-head${f ? " with-scene" : ""}`}>
+        {f && (
+          <span className="eval-scene">
+            <FloatScene level={f.floats} />
+          </span>
+        )}
+        <h2 id={`${id}-h`}>
+          {ask && ask !== claim && (
+            <span className="finding-ask">
+              {ask} {answer && <Verdict f={answer} />}
+            </span>
+          )}
+          {claim}
+        </h2>
+      </header>
+      {state.loading && <Loading what="this evaluation" rows={4} />}
       {missing && (
-        <p className="state">
-          This evaluation has not been run yet ({state.error ?? "empty"}). Create it with <code>uv run undercurrent {command}</code>.
-        </p>
+        <>
+          {state.error && state.error !== "Not found" && <p className="state error">Could not load this evaluation: {state.error}.</p>}
+          <Calm title="No result to show yet">
+            If this evaluation has not been run yet, create it with <code>uv run undercurrent {command}</code> and reload the page.
+          </Calm>
+        </>
       )}
       {!state.loading && !missing && (
         <>
           {f ? (
             <div className="finding">
               <div className="finding-text">
-                <p className="finding-q">{f.question}</p>
+                <h3>What we found</h3>
                 <p>{f.body}</p>
-                <p>
-                  <strong>The catch.</strong> {f.catch}
-                </p>
+                {f.catch && (
+                  <>
+                    <h3>The catch</h3>
+                    <p>{f.catch}</p>
+                  </>
+                )}
                 <p className="step-links">
-                  <Link to={f.to}>{f.toLabel}</Link>
+                  <Link className="go" to={f.to}>
+                    {f.toLabel}
+                  </Link>
                 </p>
               </div>
-              <Figure caption={f.figure.title} sub={f.figure.sub}>
-                {f.figure.chart}
-              </Figure>
+              <div className="card eval-card">
+                <Figure caption={f.figure.title} sub={f.figure.sub}>
+                  {f.figure.chart}
+                </Figure>
+              </div>
             </div>
           ) : (
-            <div className="prose">{intro}</div>
+            <div className="prose eval-intro">{intro}</div>
           )}
           {figures && <div className="eval-figs">{figures}</div>}
           <details className="more-detail">

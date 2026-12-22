@@ -1,16 +1,41 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { Calm } from "../components/Boat";
 import { Meter } from "../components/Inline";
+import Loading from "../components/Loading";
 import { HowTo, PageHead, Pager, SectionHead, TableWrap } from "../components/Page";
+import FindingNote from "../components/FindingNote";
 import Stat from "../components/Stat";
 import Term from "../components/Term";
 import { fmtShare, WashMarketTable } from "../components/WashBits";
 import type { ClusterPage, Rate, WashEval, WashMarketPage } from "../components/WashTypes";
-import { fmtCount, fmtUsd, shorten } from "../format";
+import { fmtCount, fmtUsd, shorten, WINDOW_LABELS } from "../format";
 import { useApi } from "../useApi";
+import "../data.css";
 
 const PAGE = 25;
 const CLUSTER_PAGE = 15;
+
+// A share under 1% keeps two decimals, as on the overview, so it does not read as nothing.
+const windowShare = (x: number): string => (x < 0.01 ? `${(x * 100).toFixed(2)}%` : fmtShare(x));
+
+// Shares of volume as labelled amber bars on one scale.
+function ShareBars({ title, rows, max }: { title: string; rows: { label: string; share: number; text: string }[]; max: number }) {
+  return (
+    <div>
+      <h2>{title}</h2>
+      {rows.map((r) => (
+        <div key={r.label} className="share-row">
+          <span>{r.label}</span>
+          <b>{r.text}</b>
+          <span className="share-bar" aria-hidden="true">
+            <span style={{ width: `${max > 0 ? (r.share / max) * 100 : 0}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const pct = (r: Rate | undefined): string => (r && r.rate !== null ? `${(r.rate * 100).toFixed(0)}%` : "n/a");
 
@@ -35,6 +60,8 @@ export default function WashPageView() {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
+  // Back, forward or a link can change the URL from outside; the box then follows it.
+  useEffect(() => setDraft(q), [q]);
 
   function update(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -58,6 +85,25 @@ export default function WashPageView() {
   const md = markets.data;
   const all = ev.data?.real_data.by_group.all;
   const rec = ev.data?.injection.recall;
+  const windows = Object.entries(ev.data?.real_data.wash_share_by_window ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const focusShare = ev.data?.real_data.by_group.focus?.wash_share ?? 0;
+  const shortShare = ev.data?.real_data.by_group.non_focus?.wash_share ?? 0;
+  const maxShare = Math.max(focusShare, shortShare, ...windows.map(([, x]) => x));
+
+  const marketsTop = useRef<HTMLDivElement>(null);
+  const groupsTop = useRef<HTMLDivElement>(null);
+  // The pager under a list returns to the top of the page; here each list has its own top.
+  const backTo = (el: HTMLDivElement | null) => requestAnimationFrame(() => el?.scrollIntoView());
+  const marketPager = (foot: boolean) =>
+    md && md.total > 0 && (
+      <Pager foot={foot} page={page} total={md.total} offset={md.offset} count={md.items.length}
+        onPage={(p) => { update({ page: String(p) }); if (foot) backTo(marketsTop.current); }} />
+    );
+  const groupPager = (foot: boolean) =>
+    clusters.data && clusters.data.total > 0 && (
+      <Pager foot={foot} page={cpage} total={clusters.data.total} offset={cpage * CLUSTER_PAGE} count={clusters.data.items.length}
+        onPage={(p) => { setCpage(p); if (foot) backTo(groupsTop.current); }} />
+    );
 
   return (
     <>
@@ -65,43 +111,38 @@ export default function WashPageView() {
         Some trades change nobody's position: the same tokens go back and forth between a few wallets. That makes a market look busier than it is. This page
         shows how much reported volume fits that pattern.
       </PageHead>
-      <HowTo label="What counts as wash-like">
-        <dl>
-          <dt>
-            <Term k="roundtrip" />
-          </dt>
-          <dd>Two wallets pass the same token back and forth at about the same price.</dd>
-          <dt>
-            <Term k="ring" />
-          </dt>
-          <dd>Three or more wallets whose tokens go round and come back.</dd>
-          <dt>Self-matched</dt>
-          <dd>A wallet buying from itself. None occur in this data.</dd>
-          <dt>Linked wallets</dt>
-          <dd>Groups that place same-direction orders in the same or the next block far more often than chance.</dd>
-          <dt>Not intent</dt>
-          <dd>A market maker can look similar. Every flag must net to about zero and be most of both wallets' volume in the market.</dd>
-        </dl>
-      </HowTo>
+      <FindingNote id="wash" line={false} numbers={false} />
       {all && (
-        <div className="stats">
-          <Stat label="Reported volume" value={fmtUsd(all.reported_usd)} note={`${fmtCount(all.markets)} markets`} />
-          <Stat label="Wash-like" value={fmtUsd(all.wash_usd)} note={`${fmtShare(all.wash_share)} of reported`} />
-          <Stat
-            label="Focus markets"
-            value={fmtShare(ev.data!.real_data.by_group.focus?.wash_share ?? 0)}
-            note="wash-like share"
-          />
-          <Stat
-            label="Short-horizon markets"
-            value={fmtShare(ev.data!.real_data.by_group.non_focus?.wash_share ?? 0)}
-            note="wash-like share"
-          />
+        <div className="wash-lead">
+          <div>
+            <h2>Share of all reported volume</h2>
+            <p className="wash-big">{fmtShare(all.wash_share)}</p>
+            <p>
+              {fmtUsd(all.wash_usd)} wash-like of {fmtUsd(all.reported_usd)} reported, in {fmtCount(all.markets)} markets.
+            </p>
+          </div>
+          <ShareBars title="By time window" max={maxShare}
+            rows={windows.map(([k, x]) => ({ label: WINDOW_LABELS[k] ?? k, share: x, text: windowShare(x) }))} />
+          <ShareBars title="By kind of market" max={maxShare}
+            rows={[
+              { label: "Focus markets", share: focusShare, text: fmtShare(focusShare) },
+              { label: "Short-horizon markets", share: shortShare, text: fmtShare(shortShare) },
+            ]} />
         </div>
       )}
 
-      <SectionHead title="Markets with the most wash-like volume" />
-      <div className="controls">
+      <div ref={marketsTop}>
+        <SectionHead title="Markets with the most wash-like volume" />
+      </div>
+      <div className="controls filters">
+        <div className="toggle" role="group" aria-label="Sort">
+          <button type="button" className={sort === "usd" ? "on" : ""} aria-pressed={sort === "usd"} onClick={() => update({ sort: "", page: "" })}>
+            By amount
+          </button>
+          <button type="button" className={sort === "share" ? "on" : ""} aria-pressed={sort === "share"} onClick={() => update({ sort: "share", page: "" })}>
+            By share
+          </button>
+        </div>
         <input type="search" placeholder="Search question or event" value={draft}
           onChange={(e) => setDraft(e.target.value)} aria-label="Search markets" />
         <select value={focus} onChange={(e) => update({ focus: e.target.value, page: "" })} aria-label="Market kind">
@@ -121,57 +162,78 @@ export default function WashPageView() {
           <option value="10000">At least $10,000</option>
           <option value="100000">At least $100,000</option>
         </select>
-        <div className="toggle" role="group" aria-label="Sort">
-          <button type="button" className={sort === "usd" ? "on" : ""} aria-pressed={sort === "usd"} onClick={() => update({ sort: "", page: "" })}>
-            By amount
-          </button>
-          <button type="button" className={sort === "share" ? "on" : ""} aria-pressed={sort === "share"} onClick={() => update({ sort: "share", page: "" })}>
-            By share
-          </button>
-        </div>
-        {md && <Pager page={page} total={md.total} offset={md.offset} count={md.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
+      <div className="listbar">
+        <HowTo label="What counts as wash-like">
+          <dl>
+            <dt>
+              <Term k="roundtrip" />
+            </dt>
+            <dd>Two wallets pass the same token back and forth at about the same price.</dd>
+            <dt>
+              <Term k="ring" />
+            </dt>
+            <dd>Three or more wallets whose tokens go round and come back.</dd>
+            <dt>Self-matched</dt>
+            <dd>A wallet buying from itself. None occur in this data.</dd>
+            <dt>Linked wallets</dt>
+            <dd>Groups that place same-direction orders in the same or the next block far more often than chance.</dd>
+            <dt>Not intent</dt>
+            <dd>A market maker can look similar. Every flag must net to about zero and be most of both wallets' volume in the market.</dd>
+          </dl>
+        </HowTo>
+        {marketPager(false)}
+      </div>
+      {md && md.items.length > 0 && (
+        <p className="key-line">
+          Shown: {fmtCount(md.total)} markets with wash-like volume, {fmtUsd(md.totals.wash_usd)} of{" "}
+          {fmtUsd(md.totals.reported_usd)} ({fmtShare(md.totals.wash_share)}). <strong>Bold</strong> marks a
+          share of 10% or more. Each trade is counted once.
+        </p>
+      )}
       {markets.error && <p className="state error">Could not load markets: {markets.error}</p>}
-      {!markets.error && !md && markets.loading && <p className="state">Loading markets…</p>}
-      {md && !md.available && <p className="state">No wash results yet. Run `uv run undercurrent detect-wash` to create them.</p>}
-      {md && md.available && md.items.length === 0 && <p className="state">No markets match these filters.</p>}
+      {!markets.error && !md && markets.loading && <Loading what="markets" />}
+      {md && !md.available && (
+        <Calm title="No wash results yet">
+          Run <code>uv run undercurrent detect-wash</code> to create them.
+        </Calm>
+      )}
+      {md && md.available && md.items.length === 0 && (
+        <Calm title="No markets match these filters">Try any volume, all windows or a different search.</Calm>
+      )}
       {md && md.items.length > 0 && (
         <div className={markets.loading ? "stale" : undefined}>
           <WashMarketTable items={md.items} />
-          <p className="muted note">
-            Shown: {fmtCount(md.total)} markets with wash-like volume, {fmtUsd(md.totals.wash_usd)} of{" "}
-            {fmtUsd(md.totals.reported_usd)} ({fmtShare(md.totals.wash_share)}). <strong>Bold</strong> marks a
-            share of 10% or more. Each trade is counted once.
-          </p>
+          {marketPager(true)}
         </div>
       )}
 
-      <SectionHead title="Groups of wallets" note="Wash-like groups share flagged trades across markets. Linked groups only trade at the same moments.">
-        <div className="toggle" role="group" aria-label="Kind">
-          {[["", "All"], ["cluster", "Wash-like"], ["linked", "Linked"]].map(([k, label]) => (
-            <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => { setKind(k); setCpage(0); }}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {clusters.data && (
-          <Pager page={cpage} total={clusters.data.total} offset={cpage * CLUSTER_PAGE} count={clusters.data.items.length} onPage={setCpage} />
-        )}
-      </SectionHead>
+      <div ref={groupsTop}>
+        <SectionHead title="Groups of wallets" note="Wash-like groups share flagged trades across markets. Linked groups only trade at the same moments.">
+          <div className="toggle" role="group" aria-label="Kind">
+            {[["", "All"], ["cluster", "Wash-like"], ["linked", "Linked"]].map(([k, label]) => (
+              <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => { setKind(k); setCpage(0); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {groupPager(false)}
+        </SectionHead>
+      </div>
       {clusters.error && <p className="state error">Could not load clusters: {clusters.error}</p>}
-      {!clusters.data && clusters.loading && <p className="state">Loading clusters…</p>}
-      {clusters.data && clusters.data.items.length === 0 && <p className="state">No clusters yet.</p>}
+      {!clusters.data && clusters.loading && <Loading what="groups of wallets" />}
+      {clusters.data && clusters.data.items.length === 0 && <Calm title="No clusters yet">Choose another kind of group.</Calm>}
       {clusters.data && clusters.data.items.length > 0 && (
         <div className={clusters.loading ? "stale" : undefined}>
           <TableWrap label="Groups of wallets">
-          <table>
+          <table className="d-table">
             <thead>
               <tr>
                 <th>Kind</th>
                 <th>Group</th>
+                <th className="num">Wash-like USD</th>
                 <th className="num">Wallets</th>
                 <th className="num">Markets</th>
-                <th className="num">Wash-like USD</th>
                 <th className="num"><Term k="cancellation" /></th>
                 <th className="num" title="Clusters: cancellation x in-group share. Linked: median lift (observed / expected markets)">Score</th>
               </tr>
@@ -180,21 +242,22 @@ export default function WashPageView() {
               {clusters.data.items.map((c) => (
                 <tr key={c.id}>
                   <td className="nowrap">
-                    <span className={`kind${c.kind === "cluster" ? " kind-hatch" : ""}`}>{c.kind === "cluster" ? "Wash-like" : "Linked"}</span>
+                    <span className={`kind${c.kind === "cluster" ? " kind-wash" : ""}`}>{c.kind === "cluster" ? "Wash-like" : "Linked"}</span>
                   </td>
-                  <td className="mono">
+                  <td className="mono group-cell">
                     <Link to={`/wash/clusters/${c.id}`}>{c.wallets.map(shorten).join(", ")}{c.n_wallets > c.wallets.length ? ", …" : ""}</Link>
                   </td>
-                  <td className="num">{fmtCount(c.n_wallets)}</td>
-                  <td className="num">{fmtCount(c.n_markets)}</td>
-                  <td className="num">{c.volume === null ? "n/a" : fmtUsd(c.volume)}</td>
-                  <td className="num">{c.cancellation === null ? "n/a" : c.cancellation.toFixed(2)}</td>
-                  <td className="num">{c.score === null ? "n/a" : c.kind === "linked" ? `${c.score.toFixed(0)}x` : c.score.toFixed(2)}</td>
+                  <td className="num lead" data-label="Wash-like">{c.volume === null ? "n/a" : fmtUsd(c.volume)}</td>
+                  <td className="num" data-label="Wallets">{fmtCount(c.n_wallets)}</td>
+                  <td className="num" data-label="Markets">{fmtCount(c.n_markets)}</td>
+                  <td className="num" data-label="Cancellation">{c.cancellation === null ? "n/a" : c.cancellation.toFixed(2)}</td>
+                  <td className="num" data-label="Score">{c.score === null ? "n/a" : c.kind === "linked" ? `${c.score.toFixed(0)}x` : c.score.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           </TableWrap>
+          {groupPager(true)}
         </div>
       )}
 
@@ -207,7 +270,7 @@ export default function WashPageView() {
             <Stat
               label="Market-maker look-alikes wrongly flagged"
               value={pct(ev.data.injection.decoys_false_positive.decoy_mm_pair_inventory)}
-              note={<Meter share={ev.data.injection.decoys_false_positive.decoy_mm_pair_inventory?.rate ?? null} hatched width={120} />}
+              note={<Meter share={ev.data.injection.decoys_false_positive.decoy_mm_pair_inventory?.rate ?? null} wash width={120} />}
             />
             <Stat
               label="Chance links when timing is shuffled"

@@ -1,8 +1,8 @@
 """Command line entry point: `build-warehouse`, `detect-moves`, `evaluate-moves`, `score-trades`,
-`score-wallets`, the explainer commands (`build-evidence`, `fetch-news`, `fetch-gkg`, `match-news`,
-`explain-rules`, `explain-moves`, `eval-explainer`), the live ones (`live`, `replay`,
-`eval-live`, `check-drift`, `retrain-trades`), the chain commands (`chain-check`,
-`chain-tail`) and `serve`.
+`score-wallets`, `score-wallets-adjusted`, `forecast-moves`, the explainer commands
+(`build-evidence`, `fetch-news`, `fetch-gkg`, `match-news`, `explain-rules`, `explain-moves`,
+`eval-explainer`), the live ones (`live`, `replay`, `eval-live`, `check-drift`,
+`retrain-trades`), the chain commands (`chain-check`, `chain-tail`) and `serve`.
 
 Why a small argparse CLI: one command name for the whole project, no extra dependency, and
 each subcommand just calls a normal Python function that tests can call directly.
@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="only a reproducible random sample of N (market, window) pairs")
     st.add_argument("--workers", type=int, default=3, help="worker processes (at most 4)")
     st.add_argument("--keep-work", action="store_true", help="keep data/derived/trade_work/")
+    sub.add_parser("forecast-moves", help="chance of a price move within 6 h, on orders after "
+                   "the model's correction period; writes data/derived/move_forecast.parquet")
     dw = sub.add_parser(
         "detect-wash",
         help="find wash-like volume and linked wallets; writes data/derived/wash_*.parquet",
@@ -55,6 +57,14 @@ def main(argv: list[str] | None = None) -> None:
                     help="trial run on N sampled (market, window) pairs; writes to derived/dev/")
     sw.add_argument("--workers", type=int, default=3, help="worker processes (at most 3)")
     sw.add_argument("--keep-work", action="store_true", help="keep data/derived/wallet_work/")
+    sa = sub.add_parser(
+        "score-wallets-adjusted",
+        help="wallet edge with the price level taken out (needs score-wallets); writes "
+             "wallet_scores_adjusted.parquet and eval/traders_adjusted_eval.json",
+    )
+    sa.add_argument("--out", default=None, help="write there instead of the derived folder")
+    sa.add_argument("--no-checks", action="store_true",
+                    help="skip the calibration and bucket-width checks")
     be = sub.add_parser("build-evidence", help="evidence packs (no news yet) for the explainer "
                                                "universe; writes derived/explain/packs_base.jsonl")
     be.add_argument("--limit", type=int, default=None, help="only the N largest moves (dev)")
@@ -171,6 +181,12 @@ def main(argv: list[str] | None = None) -> None:
         summary = score_trades(limit_markets=args.limit_markets, workers=args.workers,
                                keep_work=args.keep_work)
         print(json.dumps(summary, indent=2, default=str))
+    elif args.command == "forecast-moves":
+        import json
+
+        from undercurrent.trades.forecast import build
+
+        print(json.dumps(build(log=lambda m: print(m, flush=True)), indent=1))
     elif args.command == "detect-wash":
         import json
 
@@ -196,6 +212,14 @@ def main(argv: list[str] | None = None) -> None:
         summary = score_wallets(limit_markets=args.limit_markets, workers=args.workers,
                                 keep_work=args.keep_work)
         print(json.dumps(summary, indent=2, default=str))
+    elif args.command == "score-wallets-adjusted":
+        from pathlib import Path
+
+        from undercurrent.wallets.adjusted import score_wallets_adjusted
+
+        score_wallets_adjusted(out_dir=Path(args.out) if args.out else None,
+                               checks=not args.no_checks,
+                               log=lambda m: print(m, flush=True))
     elif args.command == "build-evidence":
         from undercurrent.explain.pack import build_base_packs, write_base_packs
 

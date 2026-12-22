@@ -26,9 +26,9 @@ function ReplayAndChain() {
   return (
     <Section
       id="live"
-      area="6. Live detection"
+      question="Do the live detectors match the offline ones?"
       title="Live, the detectors give the same results, but first guesses often change"
-      verdict={{ verdict: "Works as designed", mark: "full" }}
+      verdict={{ verdict: "Works as designed", floats: 4 }}
       state={live}
       command="eval-live"
       intro={
@@ -115,9 +115,9 @@ function Drift() {
   return (
     <Section
       id="drift"
-      area="7. Drift"
+      question="Has the data drifted?"
       title={drifted === true ? "Recent data no longer looks like the training data" : drifted === false ? "Recent data still looks like the training data" : "Has the data drifted?"}
-      verdict={{ verdict: drifted === true ? "Differs" : drifted === false ? "Normal variation" : "Not judged", mark: drifted === true ? "none" : drifted === false ? "full" : "half" }}
+      verdict={{ verdict: drifted === true ? "Differs" : drifted === false ? "Normal variation" : "Not judged", floats: drifted === true ? 1 : drifted === false ? 4 : null }}
       state={state}
       command="check-drift"
       intro={

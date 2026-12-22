@@ -31,8 +31,8 @@ export const GLOSSARY = {
     name: "Lasting move",
     plain: "At least 30% of the move was still there 6 hours later. The code calls this kind \"information\". It does not mean anyone knew anything.",
   },
-  reverted: { name: "Reverted move", plain: "Less than 30% of the move was left 6 hours later: the price mostly went back." },
-  resolution: { name: "Resolution move", plain: "The question got its answer, so the price ran to 0¢ or 100¢ and stayed there." },
+  reverted: { name: "Fell back (reverted move)", plain: "Less than 30% of the move was left 6 hours later: the price mostly went back." },
+  resolution: { name: "Market settling (resolution move)", plain: "The question got its answer, so the price ran to 0¢ or 100¢ and stayed there." },
   pp: { name: "Percentage point (pp)", plain: "A plain difference between two percentages or prices.", example: "From 60¢ to 75¢ is +15 pp." },
   logit: {
     name: "Log-odds (logit)",
@@ -56,6 +56,11 @@ export const GLOSSARY = {
   edge: {
     name: "Edge",
     plain: "A wallet's average 6 h markout, with bigger orders counting more. It is pulled toward the average of all wallets when the evidence is thin, so that a lucky short history does not win. Measured in log-odds, not dollars.",
+  },
+  edgeAdj: {
+    name: "Edge after price",
+    plain: "A wallet's edge after taking out what the average order at the same buying price got. Above zero means it did better than the price it paid would suggest. It is not profit, and a wallet can be above that average without gaining anything itself.",
+    example: "If orders bought at 90¢ get +0.25 on average and a wallet buying at 90¢ gets +0.30, it did +0.05 better.",
   },
   qvalue: {
     name: "q-value",

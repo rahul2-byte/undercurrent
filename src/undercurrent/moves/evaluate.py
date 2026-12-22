@@ -201,7 +201,7 @@ def eval_pair(tr: Trades, pair: dict, configs: dict[str, MoveParams], real_start
         sl, i_loc = _slice(tr, i, CTRL_POST_S)
         null_sl = null_series(sl, rng)
         for arm, series in (("real", sl), ("null", null_sl)):
-            row = {"arm": arm, "days": days}
+            row = {"arm": arm, "days": days, "market_id": pair["market_id"]}
             for name, prm in configs.items():
                 mv = [m for m in detect(series, prm, pair["end_ts"]) if m["start_ts"] > t0]
                 row[f"ours:{name}"] = {k: sum(1 for m in mv if m["kind"] == k)
@@ -234,11 +234,14 @@ def eval_chunk(args: tuple) -> dict:
     return out
 
 
-def collect(pairs, configs, real_starts, n_inject, n_control, seed, workers, log=print) -> dict:
-    """Run eval_chunk over all chunks in worker processes and concatenate the trial rows."""
-    spill = config.derived_dir() / "duckdb_tmp_eval"
+def collect(pairs, configs, real_starts, n_inject, n_control, seed, workers, log=print,
+            spill_root: Path | None = None, chunk_trades: int = 1_500_000) -> dict:
+    """Run eval_chunk over all chunks in worker processes and concatenate the trial rows.
+
+    `spill_root` puts DuckDB's temporary files somewhere else than the data folder."""
+    spill = (spill_root or config.derived_dir()) / "duckdb_tmp_eval"
     spill.mkdir(parents=True, exist_ok=True)
-    chunks = run.make_chunks(pairs, 1_500_000)
+    chunks = run.make_chunks(pairs, chunk_trades)
     cfg_dicts = {n: p.as_dict() for n, p in configs.items()}
     out = {"inject": [], "control": []}
     t0 = time.time()
@@ -261,6 +264,54 @@ def collect(pairs, configs, real_starts, n_inject, n_control, seed, workers, log
         import shutil
         shutil.rmtree(spill, ignore_errors=True)
     return out
+
+
+def _null_chunk(args: tuple) -> list[dict]:
+    """Worker: moves found in a whole no-jump copy of each (market, window)."""
+    chunk, cfg_dicts, seed, spill = args
+    configs = {n: MoveParams(**{**d, "horizons_min": tuple(d["horizons_min"])})
+               for n, d in cfg_dicts.items()}
+    con = run.open_reader(spill=Path(spill) / f"n{os.getpid()}")
+    try:
+        trades = run.load_trades(con, chunk)
+    finally:
+        con.close()
+    out = []
+    for k, pair in enumerate(chunk):
+        tr = trades.get(k)
+        if tr is None:
+            continue
+        rng = np.random.default_rng([seed, zlib.crc32(pair["market_id"].encode()),
+                                     zlib.crc32(pair["win"].encode())])
+        null = null_series(tr, rng)
+        row = {"market_id": pair["market_id"], "days": (pair["last_ts"] - pair["first_ts"]) / 86400,
+               "baseline": len(detect_baseline(null, next(iter(configs.values()))))}
+        for name, prm in configs.items():
+            mv = detect(null, prm, pair["end_ts"])
+            row[name] = [len(mv), sum(m["kind"] == "information" for m in mv)]
+        out.append(row)
+    return out
+
+
+def whole_market_nulls(pairs: list[dict], configs: dict[str, MoveParams], seed: int, workers: int,
+                       spill_root: Path | None = None,
+                       chunk_trades: int = 1_500_000) -> list[dict]:
+    """False alarms over EVERY market, one row per (market, window).
+
+    The control slices only come from long, busy markets (injection needs that). The detector also
+    runs on short and thin ones, where a setting about missing history matters most."""
+    spill = (spill_root or config.derived_dir()) / "duckdb_tmp_null"
+    spill.mkdir(parents=True, exist_ok=True)
+    cfg_dicts = {n: p.as_dict() for n, p in configs.items()}
+    try:
+        with ProcessPoolExecutor(max_workers=min(workers, run.MAX_WORKERS),
+                                 mp_context=mp.get_context("spawn")) as pool:
+            parts = list(pool.map(_null_chunk, [(c, cfg_dicts, seed, str(spill))
+                                                for c in run.make_chunks(pairs, chunk_trades)]))
+    finally:
+        import shutil
+        shutil.rmtree(spill, ignore_errors=True)
+    return [r for part in parts for r in part]
 
 
 # --- summaries --------------------------------------------------------------------------
@@ -361,6 +412,30 @@ def summarise_control(rows: list[dict], name: str) -> dict:
             "baseline_moves": base, "baseline_per_market_day": base / days if days else None,
         }
     return out
+
+
+def paired_difference(market: np.ndarray, a: np.ndarray, b_or_mask_a: np.ndarray,
+                      mask_b: np.ndarray | None = None, rng=None, n_boot: int = 4000) -> dict:
+    """A difference of two shares with a 95% range from resampling whole markets.
+
+    Two forms. (market, a, b): two yes/no outcomes of the same trials (paired: share of a minus
+    share of b). (market, outcome, mask_a, mask_b): the same outcome on two groups of rows."""
+    if rng is None:
+        rng = np.random.default_rng(0)
+    one = np.ones(len(market))
+    if mask_b is None:
+        na, da, nb, db = a, one, b_or_mask_a, one
+    else:
+        na, da, nb, db = a * b_or_mask_a, b_or_mask_a, a * mask_b, mask_b
+    _, inv = np.unique(market, return_inverse=True)
+    na, da, nb, db = (np.bincount(inv, weights=np.asarray(x, float)) for x in (na, da, nb, db))
+    m = len(na)
+    diffs = []
+    for _ in range(n_boot):
+        k = rng.integers(0, m, m)
+        diffs.append(na[k].sum() / max(da[k].sum(), 1) - nb[k].sum() / max(db[k].sum(), 1))
+    return {"diff": float(na.sum() / max(da.sum(), 1) - nb.sum() / max(db.sum(), 1)),
+            "ci95_by_market": _ci(np.array(diffs)), "n": int(len(market)), "n_markets": int(m)}
 
 
 # --- resolution-direction check ----------------------------------------------------------
@@ -472,12 +547,15 @@ def direction_stats(market: np.ndarray, toward: np.ndarray, rng, n_boot: int = 2
 
 def resolution_check(con: duckdb.DuckDBPyConnection, moves_path: Path, baseline_path: Path,
                      prm: MoveParams, seed: int = 7, k_windows: int = 50, workers: int = 3,
-                     log=print) -> dict:
+                     log=print, subset: set[tuple[str, str, int]] | None = None,
+                     spill_root: Path | None = None, chunk_trades: int = 1_500_000) -> dict:
     """Do moves point toward the eventual winner more than chance, and than drift alone?
 
     YES wins when the winner is `answer1` (the token1 / YES side). Results are reported
     against (a) a market-level flip null and (b) a random-time placebo (see direction_stats);
-    the baseline detector is shown with the same observed share and market-flip null."""
+    the baseline detector is shown with the same observed share and market-flip null.
+    With `subset` (market_id, window, start_ts of some moves), the `information` moves in it are
+    also reported apart from the others."""
     rng = np.random.default_rng(seed)
 
     def fetch(path: Path, kind: str) -> dict:
@@ -508,7 +586,7 @@ def resolution_check(con: duckdb.DuckDBPyConnection, moves_path: Path, baseline_
              "kind": str(ours["kind"][i]), "yes": bool(ours["yes"][i])})
     pairs = [r for r in run.universe(con, prm) if (r["market_id"], r["win"]) in by_key
              and any(m["kind"] == "information" for m in by_key[(r["market_id"], r["win"])])]
-    spill = config.derived_dir() / "duckdb_tmp_placebo"
+    spill = (spill_root or config.derived_dir()) / "duckdb_tmp_placebo"
     spill.mkdir(parents=True, exist_ok=True)
     recs = []
     try:
@@ -516,7 +594,7 @@ def resolution_check(con: duckdb.DuckDBPyConnection, moves_path: Path, baseline_
                                  mp_context=mp.get_context("spawn")) as pool:
             futs = [pool.submit(_placebo_chunk, (c, {(r["market_id"], r["win"]): by_key[
                 (r["market_id"], r["win"])] for r in c}, k_windows, seed, str(spill)))
-                for c in run.make_chunks(pairs, 1_500_000)]
+                for c in run.make_chunks(pairs, chunk_trades)]
             for f in as_completed(futs):
                 recs += f.result()
     finally:
@@ -549,6 +627,16 @@ def resolution_check(con: duckdb.DuckDBPyConnection, moves_path: Path, baseline_
                     "change is >= 5 pp; share = changes toward the winner",
             "bootstrap": "markets resampled with replacement, 2000 draws"},
     }
+    if subset is not None:
+        mine = np.array([(m, w, int(s)) in subset for m, w, s in zip(
+            ours["market"], ours["win"], ours["start"], strict=True)], dtype=bool)[info]
+        if mine.any() and (~mine).any():
+            for label, part in (("subset", mine), ("rest", ~mine)):
+                out[f"ours_information_{label}"] = direction_stats(
+                    ours["market"][info][part], ours["toward"][info][part], rng,
+                    plac_toward=pt[part], plac_n=pn[part])
+            out["subset_minus_rest"] = paired_difference(
+                ours["market"][info], ours["toward"][info], mine, ~mine, rng)
     return out
 
 
@@ -613,7 +701,8 @@ def evaluate(prm: MoveParams | None = None, seed: int = 20260101, n_pairs: int =
 
 
 def tune(grid: dict[str, MoveParams], seed: int = 777, n_pairs: int = 500, n_inject: int = 3,
-         n_control: int = 2, workers: int = 3, log=print) -> dict:
+         n_control: int = 2, workers: int = 3, log=print,
+         spill_root: Path | None = None) -> dict:
     """Compare parameter sets on the `tune` split (different markets and seed from `evaluate`).
 
     All sets see the same sites, so the comparison is paired."""
@@ -626,7 +715,8 @@ def tune(grid: dict[str, MoveParams], seed: int = 777, n_pairs: int = 500, n_inj
     elig = eligible_pairs(pairs, "tune")
     if len(elig) > n_pairs:
         elig = [elig[k] for k in sorted(rng.choice(len(elig), n_pairs, replace=False))]
-    res = collect(elig, grid, real_move_starts(moves_path), n_inject, n_control, seed, workers, log)
+    res = collect(elig, grid, real_move_starts(moves_path), n_inject, n_control, seed, workers, log,
+                  spill_root)
     out = {"seed": seed, "pairs": len(elig), "n_injections": len(res["inject"]), "configs": {}}
     for name in grid:
         inj = summarise_injection(res["inject"], name)
@@ -636,6 +726,8 @@ def tune(grid: dict[str, MoveParams], seed: int = 777, n_pairs: int = 500, n_inj
             "recall_by_size": {k: v["ours"]["recall"] for k, v in
                                inj["recall_by_logit_size"].items()},
             "recall_overall": inj["recall_overall"]["ours"]["recall"],
+            "recall_by_realised_pp": {k: v["ours"]["recall"] for k, v in
+                                      inj["recall_by_realised_pp"].items()},
             "baseline_recall_overall": inj["recall_overall"]["baseline"]["recall"],
             "start_error_s": inj["start_error_seconds"]["ours"],
             "null_per_market_day": ctl["null"]["ours_per_market_day"],

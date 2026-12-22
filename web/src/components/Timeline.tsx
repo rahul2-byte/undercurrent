@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
-import { fmtUtc } from "../format";
+import { fmtDate, fmtUtc } from "../format";
 import type { MoveExplanation, TimelineEvent } from "./ExplainTypes";
 import "./Explain.css";
 
 // The deterministic timeline: pre-move orders, the start trade, news GDELT saw, the end of the
 // move and the persistence checkpoints, sorted by time. Trades are exact (second, block, log
 // index); news is "seen ~HH:MM +/-15 min" because GDELT's seen time is quantised to 15 minutes.
-// Unusual orders are amber. `highlight` is an evidence id picked from the explanation.
+// A filled dot is a trade, a hollow one is news and a larger one an unusual order. `highlight` is an
+// evidence id picked from the explanation.
 function hm(ts: number): string {
   return fmtUtc(ts).slice(11);
 }
@@ -16,13 +17,13 @@ function When({ e }: { e: TimelineEvent }) {
     const mins = Math.round(e.uncertainty_s / 60);
     return (
       <span className="tl-time">
-        <span className="tl-date">{fmtUtc(e.ts).slice(0, 10)}</span>seen ~{hm(e.ts)} ±{mins} min
+        <span className="tl-date">{fmtDate(e.ts)}</span>seen ~{hm(e.ts)} ±{mins} min
       </span>
     );
   }
   return (
     <span className="tl-time">
-      <span className="tl-date">{fmtUtc(e.ts).slice(0, 10)}</span>
+      <span className="tl-date">{fmtDate(e.ts)}</span>
       {fmtUtc(e.ts, true).slice(11)} UTC
     </span>
   );

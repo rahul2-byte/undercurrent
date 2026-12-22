@@ -1,3 +1,4 @@
+import { sentence } from "../Reasons";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { fmtCents, fmtPp, fmtUsd, fmtUtc, fmtPct0, fmtProb, shorten } from "../../format";
@@ -6,6 +7,9 @@ import { useApi } from "../../useApi";
 import { useLive } from "../../useLive";
 import MoveChart from "../MoveChart";
 import { fmtDelay } from "./format";
+
+// The full record of one alert: what was known when it was raised beside what is known now, so a
+// reader can see how a first guess changed; then the wallets and the price around it.
 
 function Facts({ rows }: { rows: [string, string | null | undefined][] }) {
   return (
@@ -63,7 +67,7 @@ export default function AlertDetail({ run, id, paused }: { run: string; id: stri
   return (
     <div className="live-detail-body">
       {a.status === "withdrawn" && (
-        <p className="live-banner">Withdrawn{a.withdrawn_reason ? `: ${a.withdrawn_reason}` : ""}. Later data no longer supports this alert.</p>
+        <p className="live-note">Withdrawn{a.withdrawn_reason ? `: ${a.withdrawn_reason}` : ""}. Later data no longer supports this alert.</p>
       )}
       <div className="live-columns">
         <section aria-label="Known when raised">
@@ -84,7 +88,7 @@ export default function AlertDetail({ run, id, paused }: { run: string; id: stri
           {p.reasons && p.reasons.length > 0 && (
             <ul className="reasons">
               {p.reasons.map((r) => (
-                <li key={r}>{r}</li>
+                <li key={r}>{sentence(r)}</li>
               ))}
             </ul>
           )}

@@ -60,6 +60,10 @@ Model B is 2.4 times better than the base rate and calibrates well (expected cal
 
 Without the ablation I would have reported a 2.4x lift on a pre-move classifier. This was the most useful single decision in the project.
 
+**A second attempt, and a clean test.** By December I had looked at the test weeks many times, so every improvement on them was suspect. I downloaded six older weeks nobody had opened, wrote the rules down, committed the recipe, and ran it once ([decision 0016](decisions/0016-an-untouched-test.md)). The rebuilt model sees 65 inputs instead of 20, mostly about the market's last day and about related markets. PR-AUC went from 0.039 to 0.068, and from 0.031 to 0.066 when trained only on earlier weeks. The lesson above got stronger: remove the order and the wallet, and the new model loses nothing.
+
+**Asking what the data can answer.** The label asks three things at once: that a move comes, that it lasts, and which way it goes. The same inputs asked only the first, *does any move start here within six hours?*, give 84% precision at 82% recall on the clean weeks. That number needs its footnote: about half of the moves are a market ending. For the rest PR-AUC is 0.55 against 0.13 for guessing, still useful, no longer spectacular. It says when, never which way.
+
 ## Piece 3: trader scores, and the fix
 
 The fix for the trade anomaly model's problem was to change what is measured. A **markout** is what the price did after an order, in the order's own direction: a buyer and a seller at the same moment get opposite markouts, so the market-wide "something is about to happen" effect cancels. What is left is direction skill. The unit then becomes the wallet: one lucky order proves nothing, but a wallet whose orders keep being followed by favourable moves in many markets is evidence.
@@ -83,6 +87,8 @@ Skill in the markout persists. Of the 337 significant wallets active in both per
 **What surprised me.** The hit rate ranks at least as well as the more careful edge score on the top-decile gap, and better on the top 100. The shrunk edge is the better estimate of skill but not a better ranking. I fixed all thresholds and baselines before looking at period 2, so I report that and do not tune it away. Also, the highest-edge wallets trade very small sums (some under $1,000 in total), mostly sniping near-decided markets: an edge in log-odds is not an edge in dollars.
 
 A first version of the shrinkage collapsed to no shrinkage at all because a few wallets had a near-zero standard error; the estimator and the fix are in [decision 0008](decisions/0008-trader-scores.md).
+
+**What I got wrong.** Later I ranked wallets by nothing except the prices they buy at. That ranking did as well as the skill score (+0.35 against +0.31 on the untouched weeks). A wallet that always buys favourites gains in log-odds in every period, because favourites drift up on that scale. It is a habit, not skill. With the price level removed the top tenth still leads, by roughly a third of the original gap. The luck check had the same flaw: wallets I made up, with real prices and no skill, pass it about 228 times where the real ones passed 417 times. Of the passers, 65% stay ahead of their prices later, against 45% of all wallets; the first version of this page said 76% against 36%. And copying the top wallets five minutes later loses money in cents ([decision 0018](decisions/0018-trader-ranking.md)).
 
 ## Piece 4: wash-like volume
 
@@ -108,7 +114,6 @@ On real data, 5.65% of the $7.31B of reported volume is wash-like by this rule: 
 
 - **Label something.** The wash review set exists and is unlabelled; labelling those 80 rows would turn "wash-like" into a precision figure.
 - **Funding links** from public Polygon RPC, to join wallets of one owner, which would improve wash links and trader scores alike.
-- **A direction-aware target** for the trade model: given that a move is coming, does the order predict its sign? That asks what the markout work answered at wallet level, at order level.
 - **More windows**, for a true out-of-time test; every result here has one test period.
 - **Run the LLM explainer.** Headline matching alone is weak (about two matches in three could be chance). The next test is whether an LLM that reads the trades and headlines rejects the wrong ones, evaluated against the detector's own `reverted` and `information` kinds rather than judged by eye.
 

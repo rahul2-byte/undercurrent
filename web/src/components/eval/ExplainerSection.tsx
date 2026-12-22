@@ -107,7 +107,6 @@ export default function ExplainerSection({ state, finding }: { state: ApiState<J
   return (
     <Section
       id="explainer"
-      area="5. Explanations"
       finding={finding}
       state={state}
       command="eval-explainer"
@@ -115,7 +114,7 @@ export default function ExplainerSection({ state, finding }: { state: ApiState<J
         <Figure
           caption="Many headline matches are coincidence"
           sub="How often a fitting headline appears around a move, and around the same time one week earlier."
-          note="The gap between solid and hollow is the most that news can explain. Where they are close, a headline says little about the cause."
+          note="The gap between blue and grey is the most that news can explain. Where they are close, a headline says little about the cause."
         >
           <DotIntervalChart
             title="Share of moves with a matching headline, against a week earlier"

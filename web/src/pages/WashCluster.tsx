@@ -1,17 +1,19 @@
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 import Address from "../components/Address";
+import Loading from "../components/Loading";
 import NetworkGraph, { type GraphEdge, type GraphNode } from "../components/NetworkGraph";
 import { PageHead, SectionHead, TableWrap } from "../components/Page";
-import Stat from "../components/Stat";
 import Term from "../components/Term";
 import { fmtShare } from "../components/WashBits";
 import type { ClusterDetail } from "../components/WashTypes";
 import { fmtCount, fmtUsd } from "../format";
 import { useApi } from "../useApi";
+import "../data.css";
 
 // One wash-like cluster (`c-...`, from flagged pairs and rings that share wallets) or one linked
-// group (`l-...`, from co-trading). The graph shows wallets and the volume between them.
+// group (`l-...`, from co-trading). The facts about the group stand beside a graph of its wallets and
+// the links between them (volume, or shared markets for linked groups).
 export default function WashClusterPage() {
   const { id } = useParams();
   const { data, error, loading } = useApi<ClusterDetail>(`/api/wash/clusters/${id}`);
@@ -37,7 +39,7 @@ export default function WashClusterPage() {
     return { nodes, edges };
   }, [data]);
 
-  if (loading) return <p className="state">Loading cluster…</p>;
+  if (loading) return <Loading what="this group" />;
   if (error || !data) return <p className="state error">Could not load this cluster: {error}.</p>;
   const linked = data.kind === "linked";
 
@@ -49,27 +51,57 @@ export default function WashClusterPage() {
           ? `${fmtCount(data.n_wallets)} wallets that place same-direction orders at the same moments far more often than chance. That is a correlation, not proof of one owner.`
           : `${fmtCount(data.n_wallets)} wallets passed tokens among themselves in ${fmtCount(data.n_markets)} ${data.n_markets === 1 ? "market" : "markets"} and ended up holding almost nothing new.`}
       </PageHead>
-      <div className="stats">
-        <Stat label="Wallets" value={fmtCount(data.n_wallets)} />
-        <Stat label="Markets" value={fmtCount(data.n_markets)} note={linked ? "most for any pair" : undefined} />
-        {!linked && <Stat label="Wash-like USD" value={fmtUsd(data.volume ?? 0)} />}
-        {!linked && <Stat label={<Term k="cancellation" />} value={(data.cancellation ?? 0).toFixed(2)} note="1 = nobody ends with tokens" />}
-        <Stat label={linked ? "Median lift" : "Score"} value={linked ? `${(data.score ?? 0).toFixed(0)}x` : (data.score ?? 0).toFixed(2)} />
+      <div className="group-grid">
+        <div>
+          <dl className="group-facts">
+            <div>
+              <dt>Wallets</dt>
+              <dd>{fmtCount(data.n_wallets)}</dd>
+            </div>
+            <div>
+              <dt>Markets{linked && <span className="sub">most for any pair</span>}</dt>
+              <dd>{fmtCount(data.n_markets)}</dd>
+            </div>
+            {!linked && (
+              <div>
+                <dt>Wash-like USD</dt>
+                <dd>{fmtUsd(data.volume ?? 0)}</dd>
+              </div>
+            )}
+            {!linked && (
+              <div>
+                <dt>
+                  <Term k="cancellation" />
+                  <span className="sub">1 = nobody ends with tokens</span>
+                </dt>
+                <dd>{(data.cancellation ?? 0).toFixed(2)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>{linked ? "Median lift" : "Score"}</dt>
+              <dd>{linked ? `${(data.score ?? 0).toFixed(0)}x` : (data.score ?? 0).toFixed(2)}</dd>
+            </div>
+          </dl>
+          <h2>Why it is flagged</h2>
+          <ul className="why">
+            {data.reasons.map((r) => <li key={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</li>)}
+          </ul>
+        </div>
+        <figure className="card group-graph">
+          <figcaption>
+            <h2>Who traded with whom</h2>
+            <p className="muted">
+              {data.edges_total > data.edges.length ? `Strongest ${fmtCount(data.edges.length)} of ${fmtCount(data.edges_total)} links. ` : ""}
+              Amber wallets have at least 10% wash-like volume overall.
+            </p>
+          </figcaption>
+          <NetworkGraph nodes={graph.nodes} edges={graph.edges} linked={linked} />
+        </figure>
       </div>
-      <h2>Why it is flagged</h2>
-      <ul className="prose">
-        {data.reasons.map((r) => <li key={r}>{r}</li>)}
-      </ul>
-
-      <SectionHead
-        title="Who traded with whom"
-        note={`${data.edges_total > data.edges.length ? `Strongest ${fmtCount(data.edges.length)} of ${fmtCount(data.edges_total)} links. ` : ""}Hatched wallets have at least 10% wash-like volume overall.`}
-      />
-      <NetworkGraph nodes={graph.nodes} edges={graph.edges} />
 
       <SectionHead title="Wallets in the group" note={linked ? undefined : "Net tokens is what a wallet ends up holding from these trades. Near zero means the trades cancel out."} />
       <TableWrap label="Wallets in the group">
-      <table>
+      <table className="d-table">
         <thead>
           <tr>
             <th>Wallet</th>
@@ -84,13 +116,13 @@ export default function WashClusterPage() {
         <tbody>
           {data.members.map((m) => (
             <tr key={m.wallet}>
-              <td className="mono"><Address value={m.wallet} /></td>
-              <td className="num">{linked ? fmtCount(m.n_markets) : fmtUsd(m.volume)}</td>
-              {!linked && <td className="num">{fmtCount(Math.round(m.net_tokens))}</td>}
-              {!linked && <td className="num">{fmtCount(Math.round(m.gross_tokens))}</td>}
-              {!linked && <td className="num">{m.net_share === null ? "n/a" : m.net_share.toFixed(2)}</td>}
-              {!linked && <td className="num">{fmtCount(m.n_markets)}</td>}
-              <td className="num">{m.wash_share === null ? "n/a" : fmtShare(m.wash_share)}</td>
+              <td className="mono full"><Address value={m.wallet} /></td>
+              <td className="num lead" data-label={linked ? "Markets (best pair)" : "Volume"}>{linked ? fmtCount(m.n_markets) : fmtUsd(m.volume)}</td>
+              {!linked && <td className="num" data-label="Net tokens">{fmtCount(Math.round(m.net_tokens))}</td>}
+              {!linked && <td className="num" data-label="Gross tokens">{fmtCount(Math.round(m.gross_tokens))}</td>}
+              {!linked && <td className="num" data-label="Net / gross">{m.net_share === null ? "n/a" : m.net_share.toFixed(2)}</td>}
+              {!linked && <td className="num" data-label="Markets">{fmtCount(m.n_markets)}</td>}
+              <td className="num" data-label="Wash-like share">{m.wash_share === null ? "n/a" : fmtShare(m.wash_share)}</td>
             </tr>
           ))}
         </tbody>
@@ -100,18 +132,18 @@ export default function WashClusterPage() {
       {!linked && (
         <>
           <SectionHead title="Markets" note="Where the flagged volume sits." />
-          {data.markets.length === 0 && <p className="state">No markets.</p>}
+          {data.markets.length === 0 && <p className="state">No markets are recorded for this group.</p>}
           {data.markets.length > 0 && (
-            <TableWrap label="Markets"><table>
+            <TableWrap label="Markets"><table className="d-table">
               <thead>
                 <tr><th>Market</th><th>Pattern</th><th className="num">Volume</th></tr>
               </thead>
               <tbody>
                 {data.markets.map((m) => (
                   <tr key={m.market_id}>
-                    <td className="wide"><Link to={`/markets/${m.market_id}`}>{m.question ?? m.market_id}</Link></td>
+                    <td className="wide full"><Link to={`/markets/${m.market_id}`}>{m.question ?? m.market_id}</Link></td>
                     <td>{m.kind.replace("round_trip", "round trip")}</td>
-                    <td className="num">{fmtUsd(m.usd)}</td>
+                    <td className="num lead" data-label="Volume">{fmtUsd(m.usd)}</td>
                   </tr>
                 ))}
               </tbody>

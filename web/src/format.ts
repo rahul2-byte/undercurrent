@@ -45,6 +45,16 @@ export function fmtStatus(m: { closed: boolean; winner: string | null }): string
   return m.winner ? `Resolved: ${m.winner}` : "Closed";
 }
 
+// Dates in sentences: "24 Oct" and "24 Oct 2024" (UTC). Tables of events add the time.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const fmtDayMonth = (ts: number): string => {
+  const d = new Date(ts * 1000);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
+export const fmtDate = (ts: number): string => `${fmtDayMonth(ts)} ${new Date(ts * 1000).getUTCFullYear()}`;
+/** "27 Oct 2026, 01:41:51" */
+export const fmtStamp = (ts: number): string => `${fmtDate(ts)}, ${fmtUtc(ts, true).slice(11)}`;
+
 // --- price moves ---------------------------------------------------------------------------
 
 export const fmtPp = (pp: number): string => `${pp >= 0 ? "+" : "\u2212"}${Math.abs(pp).toFixed(1)} pp`;
@@ -58,11 +68,6 @@ export function fmtKept(x: number): string {
 
 export const fmtPct0 = (x: number): string => `${(x * 100).toFixed(0)}%`;
 
-export const KIND_LABELS: Record<string, string> = {
-  information: "Lasting",
-  reverted: "Reverted",
-  resolution: "Resolution",
-};
 
 export const KIND_HELP: Record<string, string> = {
   information: "At least 30% of the move was still there 6 hours later",

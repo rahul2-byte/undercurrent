@@ -5,12 +5,16 @@ from __future__ import annotations
 import numpy as np
 
 from undercurrent.moves.core import (
+    SECOND_TRIGGER,
     MoveParams,
     Trades,
     detect,
     detect_baseline,
+    find_candidates,
+    horizon_changes,
     logit,
     merge_intervals,
+    minute_series,
     sigmoid,
 )
 
@@ -173,3 +177,82 @@ def test_direction_stats_uses_markets_not_moves():
     assert r["n_markets"] == 3 and r["observed"] == 5 / 6
     assert r["market_flip_null"]["n_markets_2plus"] == 1  # only m1 has 2+ moves
     assert abs(r["placebo"]["share"] - 0.5) < 1e-9 and r["placebo"]["n_windows"] == 4
+
+
+# --- the second trigger (decision 0017) -------------------------------------------------
+
+
+def noisy_jump(seed=1, step=0.5, back=None):
+    """A market whose own noise is large, so a plain 12-point step has a z-score below 6."""
+    steps = [(4000, step)] + ([(back, 0.0)] if back else [])
+    return make_trades(steps, noise=0.15, seed=seed)
+
+
+def _cands(tr, prm):
+    s = minute_series(tr)
+    c = find_candidates(s, prm)
+    return {(int(s.mm[i]), int(h)): float(z) for i, h, z in zip(c.i, c.h, c.z, strict=True)}
+
+
+def test_second_trigger_is_off_by_default():
+    assert MoveParams().jump_pp == 0.0
+    tr = noisy_jump(step=1.6)
+    # with jump_pp = 0 no other jump_* value changes anything
+    other = MoveParams(jump_usd=0.0, jump_trades=0, jump_z_min=0.0, jump_sigma_unknown=0.5,
+                       jump_hold=5, jump_max_h=120)
+    assert _cands(tr, other) == _cands(tr, MoveParams()) != {}
+    assert detect(tr, other) == detect(tr, MoveParams())
+
+
+def test_second_trigger_finds_a_large_jump_in_a_noisy_market():
+    tr = noisy_jump()
+    assert detect(tr) == []
+    moves = detect(tr, SECOND_TRIGGER)
+    assert len(moves) == 1 and moves[0]["direction"] == "up"
+    assert 2.0 <= moves[0]["z"] < 6.0 and moves[0]["delta_pp"] >= 10
+    assert abs(moves[0]["start_ts"] - int(tr.ts[4000])) < 1800
+
+
+def test_second_trigger_only_adds_candidates_and_the_live_screen_sees_them():
+    tr = noisy_jump()
+    base, both = _cands(tr, MoveParams()), _cands(tr, SECOND_TRIGGER)
+    assert base.items() <= both.items() and len(both) > len(base)
+    s = minute_series(tr)
+    for minute, h in both:
+        assert horizon_changes(s, h, SECOND_TRIGGER)[2][np.searchsorted(s.mm, minute)]
+
+
+def test_second_trigger_needs_the_change_to_hold():
+    n = 6000
+    tr = noisy_jump()
+    lv = np.zeros(n)
+    lv[4000:4003] = 2.0  # about a minute and a half at the new level, then back
+    spike = tr.with_prices(sigmoid(lv + np.random.default_rng(1).normal(0, 0.05, n)))
+    one = MoveParams(jump_pp=10.0, jump_z_min=2.0, jump_hold=1, z_min=1e9)
+    held = MoveParams(jump_pp=10.0, jump_z_min=2.0, jump_hold=3, z_min=1e9)
+    # the way up (the way back down does hold, and may fire)
+    assert any(z > 0 for z in _cands(spike, one).values())
+    assert not any(z > 0 for z in _cands(spike, held).values())
+
+
+def test_stand_in_scale_applies_only_without_history():
+    # A jump after a few minutes of trading: no 3-day scale exists yet.
+    tr = make_trades([(100, 1.0)], n=400)
+    assert _cands(tr, SECOND_TRIGGER) == {}
+    with_stand_in = MoveParams(jump_pp=10.0, jump_sigma_unknown=0.15)
+    assert _cands(tr, with_stand_in) != {}
+    assert all(np.isfinite(z) for z in _cands(tr, with_stand_in).values())
+
+
+def test_triggers_use_no_later_data():
+    """Cutting the series anywhere leaves every earlier candidate exactly as it was."""
+    tr = noisy_jump(step=1.6, back=4600)
+    prm = MoveParams(jump_pp=10.0, jump_z_min=2.0, jump_hold=3, jump_sigma_unknown=0.15)
+    full = _cands(tr, prm)
+    assert full
+    first = min(full)[0]
+    for k in (int(np.searchsorted(tr.ts, (first + d) * 60)) for d in (0, 1, 3, 30, 300)):
+        cut = tr.slice(0, k)
+        last = int(cut.ts[-1]) // 60  # the last minute may be incomplete
+        assert {key: z for key, z in _cands(cut, prm).items() if key[0] < last} \
+            == {key: z for key, z in full.items() if key[0] < last}

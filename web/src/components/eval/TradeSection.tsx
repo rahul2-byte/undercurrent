@@ -13,7 +13,7 @@ const MODELS: { key: string; label: string }[] = [
   { key: "market_state_only", label: "Market activity only (Model B without order or wallet)" },
 ];
 
-// Model inputs in plain words. Solid marks describe the market, hollow ones the order or wallet.
+// Model inputs in plain words. Blue marks describe the market, grey ones the order or the wallet.
 const FEATURES: Record<string, [label: string, market: boolean]> = {
   log_orders_1h: ["Orders in the last hour", true],
   side_price_logit: ["Price paid", true],
@@ -70,13 +70,12 @@ export default function TradeSection({ state, finding }: { state: ApiState<Json>
   return (
     <Section
       id="trade-anomaly"
-      area="2. Unusual orders"
       finding={finding}
       state={state}
       command="score-trades"
       figures={
         <>
-          <Figure caption="The model relies on how busy the market is" sub="How much worse the full model gets when one input is scrambled. Solid: about the market. Hollow: about the order or the wallet.">
+          <Figure caption="The model relies on how busy the market is" sub="How much worse the full model gets when one input is scrambled. Blue: about the market. Grey: about the order or the wallet.">
             <DotIntervalChart
               title="Which inputs the full model relies on"
               desc={`Drop in PR-AUC when an input is shuffled. ${imp.map((i) => `${i.label}: ${fx(i.value, 4)}`).join("; ")}.`}
@@ -97,7 +96,8 @@ export default function TradeSection({ state, finding }: { state: ApiState<Json>
       detail={
         <>
       <p className="eval-text">
-        <strong>What we tested.</strong> Two scores for every taker order ({fint(num(d, "data.orders"))} of them): how unusual it is
+        <strong>The first test.</strong> The numbers below, and the two figures above, are about the first version, which the site's order list still uses. The rebuilt model
+        is compared with it under <a href="#unseen">Untouched weeks</a>. Two scores for every taker order ({fint(num(d, "data.orders"))} of them): how unusual it is
         (Model A, an Isolation Forest, no labels) and how much it looks like flow that comes before an information move (Model B,
         boosted trees, trained on a weak label from our own move detector). Everything is judged on a later period (
         {str(d, "test.time_range.0") ?? "n/a"} onwards, {fint(num(d, "test.markets"))} markets, {fint(num(d, "test.positives"))} positive orders,
@@ -107,7 +107,7 @@ export default function TradeSection({ state, finding }: { state: ApiState<Json>
         well ({fmult(num(d, m("market_state_only", "lift_pr_auc.value")))}). The signal is that this market is about to move, not that this
         order is informative. Model A is worse than chance at predicting moves (ROC-AUC {fx(num(d, m("model_a", "roc_auc.value")))}): the most
         unusual orders are huge one-offs in quiet markets, which are less likely than average to precede a move. Unusual is a useful
-        description, not a predictor. This negative result is what motivated the markout approach in section 3.
+        description, not a predictor. This negative result is what motivated the markout approach in the Traders section.
       </p>
       <ResultTable
         caption={`Trade anomaly: test period only; 95% intervals resample markets (generated ${fdate(str(d, "generated_at"))}).`}
@@ -134,8 +134,8 @@ export default function TradeSection({ state, finding }: { state: ApiState<Json>
         doc="docs/methods/trade-anomaly.md"
         items={[
           "The label is weak: moves are themselves model outputs, many have public causes, and a positive order is not evidence of anything.",
-          "No order-level lift over the market-state ablation, so Model B is a market-activity detector.",
-          "One test window of a few weeks; election 2024 is training data only, so there is no out-of-time comparison.",
+          "No order-level lift over the market-state ablation, in the first model or the rebuilt one: both are market-activity detectors.",
+          "The first model was tested on one window of a few weeks that has since been looked at many times; the untouched weeks are the cleaner test.",
           "Wallet age is truncated by the data windows: a wallet active before a window opened looks new.",
           "Model A rewards large orders in thin markets and was never validated as a measure of what is interesting.",
           "Calibration drifts at high scores because the base rate rose between validation and test.",

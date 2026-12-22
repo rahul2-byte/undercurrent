@@ -36,7 +36,7 @@ running maximum of timestamps.
 
 **Age is truncated by the data windows**: a wallet active before a window opened looks new. Wallet features
 are blank (NaN) for the first 3 days of each window, and "fresh" always means "fresh in our data".
-**`end_date` is not used**: it comes from a later snapshot and for 74% of markets lies within 24 h of the last
+**`end_date` is not used by this model** (the rebuilt one uses it with a guard, see below): it comes from a later snapshot and for 74% of markets lies within 24 h of the last
 trade (57% before it), so it probably carries hindsight.
 
 ## Models
@@ -97,6 +97,23 @@ correcting or adding. (1) The model memorises markets: PR-AUC is about 0.4 on it
 measurable" was too strong. In weekly retrainings the full model led the market-only one in both weeks that played no part in
 choosing the settings, and one of those two gaps is clear on its own: the lift is small, probably not zero. All of this is
 exploratory, because the test weeks were looked at more than once; new data is needed to confirm it.
+
+## The rebuilt model (v2) and a clean test
+Code: `trades/recipe.py` (the recipe), `context.py` and `track_record.py` (its new inputs), `unseen.py` (the test). Rules and full
+result: [decision 0016](../decisions/0016-an-untouched-test.md). The point estimates above are for the first model, which the website's order list still uses.
+
+**What changed.** 65 inputs instead of 20: the market over 10 minutes to 24 hours, which way the money leans, what the related markets
+(same match, same election) are doing, the planned end time, the kind of market, and how the wallet's earlier orders turned out. Smaller
+trees (15 leaves), and each order weighted by 1/sqrt(orders in its market). XGBoost, LightGBM, random forests and this scikit-learn
+model scored the same within noise, so the choice of inputs mattered and the choice of algorithm did not.
+
+**Result on six weeks nobody had looked at** (4 September to 14 October 2026): PR-AUC 0.068 against 0.039 for the first model and 0.013 for
+guessing. A version trained only on earlier weeks scored 0.066 against 0.031. The version without any order or wallet input scored the
+same in both tests. **This corrects note (3) above:** the lift from the order and the wallet is not small, it is not there.
+
+**An easier question works far better.** "Does a move of *any* kind start in this market within 6 hours?" reaches PR-AUC 0.92 (guessing
+0.28), and its probabilities are accurate. About half of those moves are the market ending; for the others it is 0.55 (guessing 0.13). It
+says when, never which way.
 
 ## Calibration (test)
 Platt scaling on validation: ECE 0.0015 (isotonic 0.0015), Brier 0.01573 vs 0.01591 for the base rate alone. Predicted vs observed:

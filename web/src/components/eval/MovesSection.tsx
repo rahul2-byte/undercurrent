@@ -100,7 +100,6 @@ export default function MovesSection({ state, finding }: { state: ApiState<Json>
   return (
     <Section
       id="moves"
-      area="1. Price moves"
       finding={finding}
       state={state}
       command="detect-moves"

@@ -1,112 +1,162 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Overview } from "../api";
-import { Figure, MarkKey } from "../components/eval/charts";
-import { findings, Verdict } from "../components/eval/findings";
+import { FloatScene } from "../components/Boat";
+import { type Finding, findings, Verdict } from "../components/eval/findings";
 import { useEvalData } from "../components/eval/useEvalData";
+import Loading from "../components/Loading";
+import MarketCard, { type MarketFacts, mostlyWash, useMarketFacts } from "../components/MarketCard";
 import MarketStory from "../components/MarketStory";
-import { SectionHead } from "../components/Page";
-import Stat from "../components/Stat";
-import Term from "../components/Term";
-import TopMarkets, { useWashShares } from "../components/TopMarkets";
-import { fmtCount, fmtDay, fmtUsd, WINDOW_LABELS } from "../format";
+import { fmtCount, fmtDate, fmtUsd } from "../format";
 import "../eval.css";
+import { useTitle } from "../title";
 import { useApi } from "../useApi";
 
-const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+// The project in one page: what it is beside one real market, the six questions with their
+// answers, the biggest markets, and how the answers were checked.
+const CARDS = 8;
+const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "All six"];
+type Filter = "all" | "moves" | "wash";
+const FILTERS: [Filter, string][] = [
+  ["all", "All"],
+  ["moves", "Price moves"],
+  ["wash", "Wash-like volume"],
+];
+const passes = (f: Filter, x: MarketFacts | undefined) => f === "all" || (f === "wash" ? mostlyWash(x) : (x?.moves ?? 0) > 0);
 
-// The whole project in one page, in reading order: the question, one market as an example, the
-// five findings with their catches, then the data itself.
+function FindingCard({ f }: { f: Finding }) {
+  return (
+    <Link className="card finding-card" to={`/evaluation#${f.id}`}>
+      <span className="banner">
+        <FloatScene level={f.floats} />
+      </span>
+      <span className="finding-card-body">
+        <span className="finding-card-head">
+          <span className="finding-card-q">{f.question}</span>
+          <Verdict f={f} />
+        </span>
+        <span className="finding-card-measure">{f.card.measure}</span>
+        {f.card.rows.map((r) => (
+          <span key={r.label} className={`outcome ${r.tone}`}>
+            <i style={{ width: `${Math.min(1, r.share ?? 0) * 100}%` }} />
+            <span>{r.label}</span>
+            <b>{r.value}</b>
+          </span>
+        ))}
+        <span className="finding-card-line">{f.card.line}</span>
+      </span>
+    </Link>
+  );
+}
+
 export default function OverviewPage() {
+  useTitle(null);
   const { data, error, loading } = useApi<Overview>("/api/overview");
   const list = findings(useEvalData());
   const top = data?.top_markets ?? [];
-  const shares = useWashShares(top);
-  if (loading) return <p className="state">Loading overview…</p>;
+  const facts = useMarketFacts(top);
+  const [filter, setFilter] = useState<Filter>("all");
+  if (loading) return <Loading what="the overview" />;
   if (error || !data) return <p className="state error">Could not load the overview: {error}. Is the API running?</p>;
-  // Count only when every market has an answer, so a failed request cannot lower the number.
-  const mostlyWash = shares && top.every((m) => m.id in shares) ? top.filter((m) => (shares[m.id] ?? 0) > 0.5).length : 0;
+  const sunk = list.filter((f) => f.floats !== null && f.floats <= 1).length;
+  const cards = top.filter((m) => passes(filter, facts[m.id])).slice(0, CARDS);
 
   return (
     <>
-      <header className="hero">
-        <h1>We searched {(data.n_trades / 1e6).toFixed(0)} million Polymarket trades for unusual activity. Then we tested the search.</h1>
-        <p className="lede">
-          On Polymarket people bet on yes/no questions, and every trade is public. Undercurrent looks for sudden price moves, odd orders, skilled traders and
-          trades that only make a market look busy. Some of it works. Some of it does not, and that is here too.
-        </p>
-        <p className="hero-links">
-          <Link to="/evaluation">All results</Link>
-          <Link to="/guide">New here? Start with the guide</Link>
-        </p>
-      </header>
-
-      {top[0] && (
-        <Figure
-          n="1"
-          caption={<>One market, as the detectors see it</>}
-          sub={
-            <>
-              "{top[0].question}" The line is the <Term k="yes">YES price</Term>, which reads like a probability: 60¢ means about a 60% chance.
-            </>
-          }
-        >
-          <MarketStory market={top[0]} />
-        </Figure>
-      )}
-
-      <SectionHead title="What we found" note="Five questions, each answered against a simple alternative. The fill of a mark shows which method it stands for:" />
-      <MarkKey />
-      <div className="findings">
-        {list.map((f, i) => (
-          <article key={f.id} className="finding" aria-labelledby={`f-${f.id}`}>
-            <div className="finding-text">
-              <p className="finding-q">{f.question}</p>
-              <h3 id={`f-${f.id}`}>{f.claim}</h3>
-              <Verdict f={f} />
-              <p>{f.body}</p>
-              <p>
-                {f.catch && <><strong>The catch.</strong> {f.catch}</>}
-              </p>
-              <p className="step-links">
-                <Link to={`/evaluation#${f.id}`}>The full test</Link>
-                <Link to={f.to}>{f.toLabel}</Link>
-              </p>
-            </div>
-            <Figure n={String(i + 2)} caption={f.figure.title} sub={f.figure.sub}>
-              {f.figure.chart}
-            </Figure>
-          </article>
-        ))}
+      <div className="hero">
+        <div>
+          <h1>Finding the unusual trades in {(data.n_trades / 1e6).toFixed(0)} million</h1>
+          <p>
+            Undercurrent searches Polymarket data for sudden price moves, odd orders, skilled traders and wash-like volume. Then it tests how far each finding can
+            be trusted.
+          </p>
+          <div className="actions">
+            <a className="button primary" href="#answers">
+              See the answers
+            </a>
+            <Link className="button" to="/guide">
+              New here? Read the guide
+            </Link>
+          </div>
+        </div>
+        {top[0] && <MarketStory market={top[0]} />}
       </div>
 
-      <SectionHead title="The data" note={<>Two time windows from a public archive of Polymarket's on-chain trades.</>} />
-      <div className="stats">
-        <Stat label="Trades" value={fmtCount(data.n_trades)} />
-        <Stat label="Volume" value={fmtUsd(data.usd_volume)} />
-        <Stat label="Markets" value={fmtCount(data.n_markets)} note={<>{fmtCount(data.n_focus_markets)} are <Term k="focus">focus markets</Term></>} />
-        <Stat label="Wallets" value={fmtCount(data.n_wallets)} />
-        {data.windows.map((w) => (
-          <Stat key={w.window} label={WINDOW_LABELS[w.window] ?? w.window} value={fmtUsd(w.usd_volume)} note={`${fmtDay(w.first_ts)} to ${fmtDay(w.last_ts)}, ${fmtCount(w.n_trades)} trades`} />
-        ))}
-      </div>
-      <Figure
-        n={String(list.length + 2)}
-        caption={
-          mostlyWash > 0
-            ? `${WORDS[mostlyWash] ?? mostlyWash} of the ${top.length} biggest markets ${mostlyWash === 1 ? "is" : "are"} mostly wash-like volume`
-            : `The ${top.length} biggest markets`
-        }
-        sub={
-          <>
-            Reported USD volume. The hatched part is <Term k="wash">wash-like</Term>: a pattern in the trades, not a claim about anyone's intent.
-          </>
-        }
-      >
-        <TopMarkets items={top} shares={shares} />
-      </Figure>
-      <p className="more">
-        <Link to="/markets">Browse all markets</Link>
-      </p>
+      <section className="band" id="answers">
+        <div className="band-head">
+          <div>
+            <h2>Six ideas, and which ones floated</h2>
+            <p>Each method faced a simple alternative on the same data. The boat shows how well the idea held up.{" "}
+              {sunk > 0 && `${WORDS[sunk] ?? sunk} of them went under, and ${sunk === 1 ? "it is" : "they are"} here too.`}</p>
+          </div>
+          <Link className="go" to="/evaluation">
+            All results
+          </Link>
+        </div>
+        <div className="finding-cards">
+          {[...list].sort((a, b) => (b.floats ?? -1) - (a.floats ?? -1)).map((f) => (
+            <FindingCard key={f.id} f={f} />
+          ))}
+        </div>
+      </section>
+
+      <section className="band plain">
+        <div className="band-head">
+          <div>
+            <h2>Largest markets</h2>
+            <p>Each picture is the market's own history: the water is the price of Yes, the ground is the money traded. Amber marks mostly wash-like volume.</p>
+          </div>
+          <div className="toggle" role="group" aria-label="Show markets with">
+            {FILTERS.map(([k, label]) => (
+              <button key={k} type="button" className={k === filter ? "on" : ""} aria-pressed={k === filter} onClick={() => setFilter(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="market-cards">
+          {cards.map((m) => (
+            <MarketCard key={m.id} market={m} facts={facts[m.id]} />
+          ))}
+        </div>
+        <p className="more">
+          <Link className="go" to="/markets">
+            Browse all {fmtCount(data.n_markets)} markets
+          </Link>
+        </p>
+      </section>
+
+      <section className="band last checked">
+        <div>
+          <h2>How the answers were checked</h2>
+          <p>Nobody has a list of the truly unusual trades, so the checks had to be built.</p>
+        </div>
+        <dl>
+          <div>
+            <dt>The data</dt>
+            <dd>
+              {fmtCount(data.n_trades)} trades worth {fmtUsd(data.usd_volume)} by {fmtCount(data.n_wallets)} wallets, in two windows:{" "}
+              {data.windows.map((w) => `${fmtDate(w.first_ts)} to ${fmtDate(w.last_ts)}`).join(" and ")}.
+            </dd>
+          </div>
+          <div>
+            <dt>Untouched weeks</dt>
+            <dd>The rebuilt models were fixed first, then tested once on six weeks of trades nobody had looked at.</dd>
+          </div>
+          <div>
+            <dt>A simple alternative</dt>
+            <dd>Every method is compared with something anyone could do in one line, such as "flag any 10-point jump".</dd>
+          </div>
+          <div>
+            <dt>Planted events</dt>
+            <dd>Fake jumps and trading rings of known size were added to real data, to count how many each detector finds.</dd>
+          </div>
+          <div>
+            <dt>Known limits</dt>
+            <dd>The source has five stretches of 7 to 11 hours in late 2024 with no trades. How often the wash rule is right on real data has not been measured.</dd>
+          </div>
+        </dl>
+      </section>
     </>
   );
 }

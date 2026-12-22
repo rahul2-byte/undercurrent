@@ -11,5 +11,7 @@
 | Evaluation page and write-up | Done |
 | Live engine on a warehouse replay | Done |
 | Live runner, API and page, drift check, retraining | Done; tested on the chain during catch-up, not yet at the head |
+| Rebuilt order model, move forecast, clean test on six unseen weeks | Done (decision 0016) |
+| Trader scores with the price level removed | Done (decision 0018); a better luck check after price is open |
 
 Next: run the Claude Haiku explanations, let the live run catch up to the head, and label the two review sets.

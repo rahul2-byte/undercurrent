@@ -28,5 +28,5 @@ export function setTheme(t: Theme) {
 export function chartColors() {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  return { bg: v("--bg"), ink: v("--text"), muted: v("--muted"), faint: v("--faint"), grid: v("--border"), axis: v("--border-strong") };
+  return { bg: v("--bg"), ink: v("--text"), muted: v("--muted"), faint: v("--faint"), grid: v("--border"), axis: v("--border-strong"), blue: v("--blue"), w1: v("--w1"), w2: v("--w2"), w3: v("--w3") };
 }

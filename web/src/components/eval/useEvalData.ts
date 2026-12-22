@@ -12,6 +12,12 @@ export interface EvalData {
   wash: ApiState<Json>;
   /** From the move explainer; a 404 until it has been run, and the page shows "pending". */
   explainer: ApiState<Json>;
+  /** The locked recipes on six weeks nobody had looked at (decision 0016). */
+  unseen: ApiState<Json>;
+  /** What the move forecast knows beyond the timetable. */
+  coming: ApiState<Json>;
+  /** Trader scores with the price level taken out (decision 0018). */
+  adjusted: ApiState<Json>;
 }
 
 export function useEvalData(): EvalData {
@@ -21,5 +27,8 @@ export function useEvalData(): EvalData {
     traders: useApi<Json>("/api/eval/traders"),
     wash: useApi<Json>("/api/eval/wash"),
     explainer: useApi<Json>("/api/eval/explainer"),
+    unseen: useApi<Json>("/api/eval/unseen"),
+    coming: useApi<Json>("/api/eval/move-coming"),
+    adjusted: useApi<Json>("/api/eval/traders-adjusted"),
   };
 }

@@ -3,7 +3,8 @@
 Data: derived/wallet_scores.parquet (one row per wallet and period) and
 derived/order_markouts.parquet (one row per taker order, sorted by wallet so a profile reads only
 a few row groups), plus trade_scores.parquet for the trade anomaly reasons and, when it exists,
-wallet_wash.parquet.
+wallet_wash.parquet. wallet_scores_adjusted.parquet (`score-wallets-adjusted`) adds the edge
+with the price level taken out; without it those fields are null and nothing else changes.
 Like the other derived endpoints every file is read with `read_parquet` inside the query and is
 optional: before `score-wallets` has run the feed is empty and a profile is a 404. User input is
 only ever a bound parameter; sort order and columns come from fixed whitelists.
@@ -32,6 +33,7 @@ Period = Literal["recent_2026", "election_2024", "p1", "p2"]
 SORTS = {
     "unusual": "anom_pct DESC NULLS LAST, usd DESC",
     "edge": "edge_6h DESC NULLS LAST, usd DESC",
+    "edge_adjusted": "edge_adj DESC NULLS LAST, usd DESC",
     "volume": "usd DESC",
 }
 ADDRESS = re.compile(r"^0x[0-9a-f]{1,64}$")
@@ -56,6 +58,13 @@ class WalletRow(BaseModel):
     tested: bool
     anomaly_pct: float | None
     reasons: list[str]
+    # the same wallet with the price level taken out; all null without the adjusted file
+    edge_adj: float | None = None  # shrunk, like `edge`
+    edge_adj_lo: float | None = None
+    edge_adj_hi: float | None = None
+    mean_markout_adj: float | None = None
+    q_adj: float | None = None
+    buy_price: float | None = None  # average price of the token its orders were long
 
 
 class WalletPage(BaseModel):
@@ -64,6 +73,7 @@ class WalletPage(BaseModel):
     offset: int
     period: str
     sort: str
+    adjusted_available: bool
     items: list[WalletRow]
 
 
@@ -82,6 +92,9 @@ class PeriodStats(WalletRow):
     edge_1h: float | None
     edge_24h: float | None
     verdict: str
+    hit_adj: float | None = None  # hit rate minus the hit rate expected at its prices
+    hit_price: float | None = None  # that expected hit rate
+    price_part: float | None = None  # what the average order at its prices got
 
 
 class WalletMarket(BaseModel):
@@ -157,6 +170,22 @@ _ROW = ("wallet, period, n_orders, n_markets, usd, edge_6h AS edge, edge_6h_lo A
         "q_value, eligible AS tested, anom_pct AS anomaly_pct, reasons")
 
 
+_ADJ = ("edge_adj", "edge_adj_lo", "edge_adj_hi", "mo_adj AS mean_markout_adj", "q_adj",
+        "side AS buy_price")
+_ADJ_PROFILE = ("hit_adj", "hit_price", "price_part")
+
+
+def _with_adjusted(src: str, adj: str, columns: tuple[str, ...], where: str) -> str:
+    """wallet_scores rows with the adjusted columns beside them (null when not scored)."""
+    return (f"(SELECT s.*, a.* EXCLUDE (wallet, period) FROM (SELECT * FROM {src} WHERE {where}) s "
+            f"LEFT JOIN (SELECT wallet, period, {', '.join(columns)} FROM {adj} WHERE {where}) a "
+            "USING (wallet, period))")
+
+
+def _names_of(columns: tuple[str, ...]) -> str:
+    return "".join(f", {c.split(' AS ')[-1]}" for c in columns)
+
+
 def _clean(r: dict) -> dict:
     return {k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()}
 
@@ -164,7 +193,7 @@ def _clean(r: dict) -> dict:
 @router.get("/wallets", response_model=WalletPage)
 def wallet_feed(
     db: Db,
-    sort: Literal["unusual", "edge", "volume"] = "unusual",
+    sort: Literal["unusual", "edge", "edge_adjusted", "volume"] = "unusual",
     window: Period = "recent_2026",
     min_orders: Annotated[int, Query(ge=1)] = 5,
     significant_only: bool = False,
@@ -173,14 +202,32 @@ def wallet_feed(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> WalletPage:
     """Wallets of one period. `unusual` ranks by the Isolation Forest percentile, `edge` by the
-    shrunk 6 h markout (only wallets with a markout), `volume` by USD traded."""
+    shrunk 6 h markout (only wallets with a markout), `edge_adjusted` by the same with the price
+    level taken out (falls back to `edge` without the adjusted file; `sort` in the answer says
+    what was used), `volume` by USD traded. `significant_only` keeps wallets that pass the luck
+    check; under `edge_adjusted` they must pass it both before and after the price (a pass after
+    the price alone can come from orders that went nowhere, see wallets/adjusted.py)."""
     src = _src(config.wallet_scores_path())
+    adj = _src(config.wallet_scores_adjusted_path())
+    if sort == "edge_adjusted" and adj is None:
+        sort = "edge"
     if src is None:
-        return WalletPage(total=0, limit=limit, offset=offset, period=window, sort=sort, items=[])
+        return WalletPage(total=0, limit=limit, offset=offset, period=window, sort=sort,
+                          adjusted_available=adj is not None, items=[])
+    columns = _ROW
+    if adj is not None:
+        # `window` is one of the Period literals, so it is safe to write into the query
+        src = _with_adjusted(src, adj, _ADJ, f"period = '{window}'")
+        columns += _names_of(_ADJ)
     where, params = ["period = ?", "n_orders >= ?"], [window, min_orders]
     if significant_only:
         where.append("q_value < ?")
         params.append(FDR)
+        if sort == "edge_adjusted":
+            where.append("q_adj < ?")
+            params.append(FDR)
+    if sort == "edge_adjusted":
+        where.append("edge_adj IS NOT NULL")
     if sort == "edge":
         where.append("edge_6h IS NOT NULL")
     if sort == "unusual":
@@ -192,16 +239,22 @@ def wallet_feed(
         params.append(esc + "%")
     clause = " AND ".join(where)
     total = db.execute(f"SELECT count(*) FROM {src} WHERE {clause}", params).fetchone()[0]
-    found = rows(db, f"SELECT {_ROW} FROM {src} WHERE {clause} "
+    found = rows(db, f"SELECT {columns} FROM {src} WHERE {clause} "
                      f"ORDER BY {SORTS[sort]}, wallet LIMIT ? OFFSET ?", [*params, limit, offset])
     return WalletPage(total=total, limit=limit, offset=offset, period=window, sort=sort,
+                      adjusted_available=adj is not None,
                       items=[WalletRow(**_clean(r)) for r in found])
 
 
 def _period_rows(db, src: str, address: str) -> list[PeriodStats]:
-    found = rows(db, f"SELECT {_ROW}, hit_6h, roi_res, n_roi, hhi, top_share, pre_move_share, "
-                     f"maker_share, age_days, first_order_usd, fresh_big_first, edge_1h, edge_24h "
-                     f"FROM {src} WHERE wallet = ?", [address])
+    columns = (f"{_ROW}, hit_6h, roi_res, n_roi, hhi, top_share, pre_move_share, maker_share, "
+               "age_days, first_order_usd, fresh_big_first, edge_1h, edge_24h")
+    adj = _src(config.wallet_scores_adjusted_path())
+    if adj is not None:
+        # `address` has passed the ADDRESS pattern (0x and hex digits only)
+        src = _with_adjusted(src, adj, _ADJ + _ADJ_PROFILE, f"wallet = '{address}'")
+        columns += _names_of(_ADJ + _ADJ_PROFILE)
+    found = rows(db, f"SELECT {columns} FROM {src} WHERE wallet = ?", [address])
     out = []
     for r in sorted(found, key=lambda r: PERIODS.index(r["period"])):
         r = _clean(r)
@@ -298,3 +351,21 @@ def traders_eval() -> dict:
         raise HTTPException(status_code=404,
                             detail="trader evaluation not found; run score-wallets")
     return json.loads(path.read_text())
+
+
+def _eval_file(path, command: str) -> dict:
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"not found; run {command}")
+    return json.loads(path.read_text())
+
+
+@router.get("/eval/traders-adjusted")
+def traders_adjusted_eval() -> dict:
+    """The before and after comparison written by `score-wallets-adjusted`."""
+    return _eval_file(config.traders_adjusted_eval_path(), "score-wallets-adjusted")
+
+
+@router.get("/eval/trader-ranking")
+def trader_ranking_eval() -> dict:
+    """The ranking comparison of decision 0018 ({"dev": ..., "unseen": ...})."""
+    return _eval_file(config.trader_ranking_eval_path(), "scripts/eval_trader_ranking.py")

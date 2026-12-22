@@ -13,6 +13,8 @@ Why this design (the short version; the long one is docs/methods/moves.md):
   scale is 1.4826 x MAD (median absolute deviation) of the market's own recent changes:
   unlike a standard deviation, a few earlier jumps do not inflate it. A floor stops quiet
   markets from producing absurd z-scores out of tick noise.
+* Optional second trigger (off by default, decision 0017): a plain change of 10 points within
+  30 minutes that holds for 3 traded minutes needs a much smaller z-score (2 instead of 6).
 * Several horizons (5, 30, 120 minutes). A sudden jump shows up at 5 minutes, a steady
   climb only over hours. Each horizon is tested separately, then overlapping hits in the
   same direction are merged into one move.
@@ -55,6 +57,14 @@ class MoveParams:
     sigma_min_samples: int = 30
     sigma_floor: float = 0.04  # logit units
     merge_gap_min: int = 5  # candidates closer than this (same direction) are one move
+    # Second trigger for plain large jumps (decision 0017). jump_pp = 0 switches it off.
+    jump_pp: float = 0.0  # absolute change, percentage points, that this trigger needs
+    jump_max_h: int = 30  # only horizons up to this many minutes
+    jump_usd: float = 300.0  # USD traded inside the horizon
+    jump_trades: int = 3
+    jump_z_min: float = 3.0  # lower z bar than z_min, because the change itself is large
+    jump_sigma_unknown: float = 0.0  # stand-in scale (logit) if history is too short; 0 = none
+    jump_hold: int = 1  # observed minutes in a row, up to the trigger, that must show the change
     # Start refinement
     start_pad_min: int = 30
     band_lookback_min: int = 60
@@ -71,6 +81,10 @@ class MoveParams:
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+
+# The variant with the second trigger, chosen on the tune split (decision 0017). Not the default.
+SECOND_TRIGGER = MoveParams(jump_pp=10.0, jump_z_min=2.0, jump_hold=3)
 
 
 @dataclass
@@ -211,12 +225,12 @@ class Candidates:
         return Candidates(e, e, np.array([], dtype=float), e)
 
 
-def horizon_changes(
+def _conditions(
     s: MinuteSeries, h: int, prm: MoveParams
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For one horizon: (ok, logit change, need) per minute. `need` is every condition of a
-    candidate except the z-score, so it is a cheap necessary test (the live engine screens with
-    it before it pays for the 3-day volatility scale)."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """For one horizon: (ok, logit change, need, jump) per minute. `need` and `jump` are every
+    condition of the main and the second trigger except the z-score. Only data up to the minute
+    itself is used."""
     j, ok = lookback(s, h, prm.max_gap_min)
     jj = np.maximum(j, 0)
     dl = s.L - s.L[jj]
@@ -226,18 +240,44 @@ def horizon_changes(
     ntr = s.cum_n[idx + 1] - s.cum_n[jj + 1]
     need = ok & (np.abs(dp) >= prm.min_pp / 100) & (vol >= prm.min_horizon_usd) \
         & (ntr >= prm.min_horizon_trades)
-    return ok, dl, need
+    jump = np.zeros(len(s.mm), dtype=bool)
+    if prm.jump_pp > 0 and h <= prm.jump_max_h:
+        jump = ok & (np.abs(dp) >= prm.jump_pp / 100) & (vol >= prm.jump_usd) \
+            & (ntr >= prm.jump_trades)
+        for k in range(1, prm.jump_hold):
+            # the k-th observed minute before this one, inside the horizon, showed it already
+            prev = np.maximum(idx - k, 0)
+            jump &= (idx - k > j) & (np.sign(dp) * (s.p[prev] - s.p[jj]) >= prm.jump_pp / 100)
+    return ok, dl, need, jump
+
+
+def horizon_changes(
+    s: MinuteSeries, h: int, prm: MoveParams
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """For one horizon: (ok, logit change, need) per minute. `need` is every condition of a
+    candidate (of either trigger) except the z-score, so it is a cheap necessary test (the live
+    engine screens with it before it pays for the 3-day volatility scale)."""
+    ok, dl, need, jump = _conditions(s, h, prm)
+    return ok, dl, need | jump
 
 
 def find_candidates(s: MinuteSeries, prm: MoveParams) -> Candidates:
-    """Step 2: |z| >= z_min, |change| >= min_pp, and enough USD/trades inside the horizon."""
+    """Step 2: |z| >= z_min, |change| >= min_pp, and enough USD/trades inside the horizon.
+
+    With `jump_pp` > 0 a second trigger adds points where the change is at least that large
+    within `jump_max_h` minutes, with |z| >= jump_z_min. Where the market has too little history
+    for a scale, `jump_sigma_unknown` stands in for it (second trigger only)."""
     parts = []
     for h in prm.horizons_min:
-        ok, dl, need = horizon_changes(s, h, prm)
-        sig = robust_sigma(s, dl, ok, need, h, prm)
+        ok, dl, need, jump = _conditions(s, h, prm)
+        sig = robust_sigma(s, dl, ok, need | jump, h, prm)
+        known = ~np.isnan(sig)  # the main trigger never uses the stand-in scale
+        if prm.jump_sigma_unknown > 0:
+            sig = np.where(jump & ~known, prm.jump_sigma_unknown, sig)
         with np.errstate(invalid="ignore"):
             z = dl / sig
-            hit = need & (np.abs(z) >= prm.z_min)
+            hit = (need & known & (np.abs(z) >= prm.z_min)) \
+                | (jump & (np.abs(z) >= prm.jump_z_min))
         hi = np.flatnonzero(hit)
         parts.append(Candidates(hi, np.full(len(hi), h), z[hi], np.sign(z[hi]).astype(np.int64)))
     if not parts:

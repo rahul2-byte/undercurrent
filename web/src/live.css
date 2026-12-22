@@ -1,80 +1,118 @@
-/* Live page. Same black-and-white code as the rest of the site; only errors have a colour. */
-.live-head {
+/* Live page: one status card, the filters, and a calm list of alerts. It polls, so numbers sit in
+   fixed columns and rows keep their shape. Only errors have a warning colour. */
+
+/* Status -------------------------------------------------------------------- */
+
+.live-status {
+  padding: var(--s3);
+}
+.live-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+}
+.live-status h2 {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin: 0 0 var(--s1);
-}
-.live-head h1 {
+  gap: 12px;
   margin: 0;
+  font-size: 22px;
 }
-.source-badge {
-  font: 500 12px/22px var(--mono);
-  padding: 0 10px;
-  border-radius: 3px;
-  border: 1px solid var(--border-strong);
+.live-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
 }
-.source-badge.live {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg);
+.live-dot.on {
+  border-color: var(--blue);
+  background: var(--blue);
 }
-.source-badge.replay {
+.live-status-head > p {
+  margin: 0;
+  font-weight: 500;
+}
+.live-until {
+  margin: var(--s1) 0 0;
+  color: var(--text-2);
+}
+.live-until strong {
   color: var(--text);
-  border-style: dashed;
-  border-color: var(--muted);
+  font-weight: 600;
 }
 .live-bad {
   color: var(--error);
 }
-.live-banner {
-  border-left: 2px solid var(--border-strong);
-  padding: 2px 0 2px var(--s2);
+.stats.live-counts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s2) var(--s3);
+  margin: var(--s3) 0 0;
+  padding: var(--s2) 0 0;
+  border-bottom: 0;
+}
+.live-note {
+  margin: var(--s2) 0 0;
+  max-width: 100ch;
   color: var(--muted);
-  margin: var(--s2) 0;
-  max-width: 1000px;
+  font-size: 14px;
+}
+.live-status .state.error {
+  padding: var(--s2) 0 0;
 }
 .live-progress {
   display: grid;
   gap: var(--s1);
   max-width: 520px;
+  margin: var(--s2) 0 0;
 }
 .live-progress progress {
   width: 100%;
-  height: 6px;
-  accent-color: var(--text);
+  height: 8px;
+  accent-color: var(--blue);
 }
-.live-empty {
-  border-left: 3px solid var(--text);
-  padding: 0 var(--s3);
-  max-width: 80ch;
+.live-drift {
+  margin: var(--s2) 0 0;
+  font-size: 13px;
 }
-.live-empty code {
-  font: 400 13px var(--mono);
-  overflow-wrap: anywhere;
+.live-center {
+  text-align: center;
 }
+
+/* Filters ------------------------------------------------------------------- */
+
 .live-controls {
+  margin: var(--s5) 0 0;
+}
+.live-hide {
+  display: flex;
   flex-wrap: wrap;
-  gap: var(--s1) var(--s2);
+  gap: 0 var(--s3);
+  margin-top: var(--s1);
+}
+.live-about {
+  margin: var(--s1) 0 var(--s2);
+  font-size: 13px;
 }
 
 /* Feed ---------------------------------------------------------------------- */
 
 .live-feed {
   list-style: none;
-  margin: var(--s2) 0 0;
+  margin: 0;
   padding: 0;
-  border-top: 1px solid var(--text);
+  overflow: hidden;
 }
-.live-item {
-  border-bottom: 1px solid var(--border);
+.live-item + .live-item {
+  border-top: 1px solid var(--border);
 }
 button.live-row {
   display: grid;
-  grid-template-columns: 96px 128px minmax(0, 1fr) minmax(0, 320px);
-  grid-template-areas: "when type main side";
-  gap: 4px var(--s2);
+  grid-template-columns: 96px 128px minmax(0, 1fr) minmax(0, 232px) 128px 12px;
+  grid-template-areas: "when type main badges delay chevron";
+  gap: var(--s1) var(--s2);
   align-items: start;
   width: 100%;
   height: auto;
@@ -82,7 +120,10 @@ button.live-row {
   background: none;
   border: none;
   border-radius: 0;
-  padding: 10px var(--s1);
+  padding: 12px 20px;
+}
+button.live-row:focus-visible {
+  outline-offset: -2px; /* the card clips what lies outside the row */
 }
 button.live-row:hover:not(:disabled),
 button.live-row[aria-expanded="true"] {
@@ -90,9 +131,14 @@ button.live-row[aria-expanded="true"] {
 }
 .live-when {
   grid-area: when;
+  line-height: 24px;
 }
 .live-type {
   grid-area: type;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  line-height: 24px;
   white-space: nowrap;
 }
 .live-main {
@@ -100,6 +146,10 @@ button.live-row[aria-expanded="true"] {
   display: grid;
   gap: 2px;
   min-width: 0;
+  line-height: 24px;
+}
+.live-question {
+  font-weight: 500;
 }
 .live-question,
 .live-summary {
@@ -109,35 +159,45 @@ button.live-row[aria-expanded="true"] {
 .live-item.withdrawn .live-summary {
   color: var(--muted);
 }
-.live-side {
-  grid-area: side;
+.live-badges {
+  grid-area: badges;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  align-items: center;
   gap: 4px var(--s1);
 }
-.live-badges {
-  display: contents;
+/* On the grey of a hovered or open row a grey tag would vanish */
+button.live-row:hover .kind:not(.kind-information),
+button.live-row[aria-expanded="true"] .kind:not(.kind-information) {
+  background: var(--card);
 }
 .live-delay {
+  grid-area: delay;
+  justify-self: end;
   font-size: 13px;
+  line-height: 24px;
   white-space: nowrap;
 }
-.kind-news {
-  color: var(--text);
-  border-color: var(--muted);
+.live-chevron {
+  grid-area: chevron;
+  margin-top: 8px;
+  color: var(--muted);
+}
+[aria-expanded="true"] > .live-chevron {
+  transform: rotate(180deg);
 }
 
 /* Detail -------------------------------------------------------------------- */
 
 .live-detail {
   background: var(--panel);
-  padding: 0 var(--s2) var(--s2);
+  padding: 0 20px 20px;
+}
+.live-detail-body {
+  padding-top: 4px;
+  border-top: 1px solid var(--border-strong);
 }
 .live-detail h3 {
-  font-size: 13px;
-  font-weight: 600;
   margin: var(--s2) 0 var(--s1);
 }
 .live-columns {
@@ -152,7 +212,7 @@ button.live-row[aria-expanded="true"] {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   gap: var(--s2);
-  padding: 3px 0;
+  padding: 4px 0;
 }
 .live-facts dt {
   color: var(--muted);
@@ -173,24 +233,43 @@ button.live-row[aria-expanded="true"] {
 }
 .live-chart {
   margin-top: var(--s2);
+  padding: var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--bg);
 }
 .live-chart .chart {
   height: 320px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   button.live-row {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto 12px;
     grid-template-areas:
-      "type when"
-      "main main"
-      "side side";
+      "type type when chevron"
+      "main main main main"
+      "badges badges delay delay";
+    padding: 12px var(--s2);
   }
   .live-when {
     justify-self: end;
   }
-  .live-side {
+  .live-badges {
     justify-content: flex-start;
+  }
+  .stats.live-counts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .live-status {
+    padding: var(--s2);
+  }
+  .stats.live-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .live-detail {
+    padding: 0 var(--s2) var(--s2);
   }
   .live-columns {
     grid-template-columns: minmax(0, 1fr);

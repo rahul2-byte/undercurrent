@@ -27,6 +27,13 @@ export interface WalletRow {
   tested: boolean;
   anomaly_pct: number | null;
   reasons: string[];
+  // The same wallet with the price level taken out; null when that has not been computed.
+  edge_adj: number | null;
+  edge_adj_lo: number | null;
+  edge_adj_hi: number | null;
+  mean_markout_adj: number | null;
+  q_adj: number | null;
+  buy_price: number | null;
 }
 
 export interface WalletPage {
@@ -35,6 +42,7 @@ export interface WalletPage {
   offset: number;
   period: string;
   sort: string;
+  adjusted_available: boolean;
   items: WalletRow[];
 }
 
@@ -53,6 +61,9 @@ export interface PeriodStats extends WalletRow {
   edge_1h: number | null;
   edge_24h: number | null;
   verdict: string;
+  hit_adj: number | null;
+  hit_price: number | null;
+  price_part: number | null;
 }
 
 export interface WalletMarket {
@@ -100,7 +111,7 @@ export interface WalletProfile {
 
 // Markouts and edges are in logit units (log-odds). Shown signed with two decimals.
 export const fmtLogit = (x: number | null): string =>
-  x === null ? "n/a" : `${x >= 0 ? "+" : "\u2212"}${Math.abs(x).toFixed(2)}`;
+  x === null ? "n/a" : Math.abs(x) < 0.005 ? "0.00" : `${x >= 0 ? "+" : "\u2212"}${Math.abs(x).toFixed(2)}`;
 
 export const fmtCi = (lo: number | null, hi: number | null): string =>
   lo === null || hi === null ? "n/a" : `${fmtLogit(lo)} to ${fmtLogit(hi)}`;

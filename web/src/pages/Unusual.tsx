@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import type { UnusualPage } from "../api";
-import UnusualTable from "../components/UnusualTable";
+import { Calm } from "../components/Boat";
+import Loading from "../components/Loading";
 import { PageHead, Pager } from "../components/Page";
+import FindingNote from "../components/FindingNote";
+import Term from "../components/Term";
+import UnusualTable from "../components/UnusualTable";
 import { useApi } from "../useApi";
+import "../data.css";
 
 const PAGE = 50;
 
@@ -25,6 +30,8 @@ export default function UnusualPageView() {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
+  // Back, forward or a link can change the URL from outside; the box then follows it.
+  useEffect(() => setDraft(q), [q]);
 
   function update(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -40,13 +47,16 @@ export default function UnusualPageView() {
   if (window) query.set("window", window);
   const { data, error, loading } = useApi<UnusualPage>(`/api/unusual-trades?${query}`, true);
 
+  const pager = (foot: boolean) =>
+    data && data.total > 0 && <Pager foot={foot} page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />;
+
   return (
     <>
       <PageHead title="Unusual orders">
-        Orders that look least like the others, with the reasons in words. This is a description, not a warning:{" "}
-        <Link to="/evaluation#trade-anomaly">our own test</Link> found that unusual orders do not predict price moves, and most have ordinary explanations.
+        Orders that look least like the others, with the reasons in words. This is a description, not a warning, and most have ordinary explanations.
       </PageHead>
-      <div className="tabs">
+      <FindingNote id="trade-anomaly" />
+      <div className="controls filters">
         <div className="toggle" role="group" aria-label="Model">
           <button type="button" className={model === "a" ? "on" : ""} aria-pressed={model === "a"} onClick={() => update({ model: "", page: "" })}>
             Unusual
@@ -55,13 +65,6 @@ export default function UnusualPageView() {
             Pre-move
           </button>
         </div>
-        <span className="muted">
-          {model === "a"
-            ? "Most unusual first: how far the order is from typical orders."
-            : "Highest estimated chance of a same-direction move within 6 hours first. The test showed this mostly reflects how busy the market is."}
-        </span>
-      </div>
-      <div className="controls">
         <input
           type="search"
           placeholder="Search question or event"
@@ -80,24 +83,34 @@ export default function UnusualPageView() {
           <option value="election_2024">Election 2024</option>
           <option value="recent_2026">Recent 2026</option>
         </select>
-        {data && <Pager page={page} total={data.total} offset={data.offset} count={data.items.length} onPage={(p) => update({ page: String(p) })} />}
       </div>
-      {error && <p className="state error">Could not load trades: {error}</p>}
-      {!error && !data && loading && <p className="state">Loading trades…</p>}
-      {data && data.items.length === 0 && (
-        <p className="state">
-          {data.total === 0 && !q && !window && minUsd === "0"
-            ? "No scored trades yet. Run `uv run undercurrent score-trades` to create them."
-            : "No trades match these filters."}
+      <div className="listbar">
+        <p>
+          {model === "a"
+            ? "Most unusual first: how far the order is from typical orders."
+            : "Highest estimated chance of a same-direction move within 6 hours first. The test showed this mostly reflects how busy the market is."}
         </p>
-      )}
+        {pager(false)}
+      </div>
+      <p className="key-line" hidden={data?.items.length === 0}>
+        <strong>Bold</strong> marks the top 1% on the <Term k="unusual">unusual</Term> score and 5% or more on the <Term k="premove">pre-move</Term> score.
+        Rows marked "train" were used to build the models (<Term k="split">set</Term>), so only "test" rows are a fair result.
+      </p>
+      {error && <p className="state error">Could not load trades: {error}</p>}
+      {!error && !data && loading && <Loading what="trades" />}
+      {data &&
+        data.items.length === 0 &&
+        (data.total === 0 && !q && !window && minUsd === "0" ? (
+          <Calm title="No scored trades yet">
+            Run <code>uv run undercurrent score-trades</code> to create them.
+          </Calm>
+        ) : (
+          <Calm title="No trades match these filters">Try a smaller minimum size, all windows or a different search.</Calm>
+        ))}
       {data && data.items.length > 0 && (
         <div className={loading ? "stale" : undefined}>
           <UnusualTable items={data.items} showMarket />
-          <p className="muted note">
-            <strong>Bold</strong> marks the top 1% on the unusual score and 5% or more on the pre-move score. Rows marked "train" were used to build the
-            models, so only "test" rows are a fair result.
-          </p>
+          {pager(true)}
         </div>
       )}
     </>

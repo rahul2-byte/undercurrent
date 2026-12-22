@@ -12,6 +12,7 @@ import {
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { fmtCount, fmtUsd, shorten } from "../format";
+import "../data.css";
 
 export interface GraphNode {
   id: string;
@@ -39,7 +40,8 @@ export const MAX_NODES = 200;
 // volume between two wallets (width = mutual volume). The layout is computed once per data set
 // (300 ticks of d3-force run synchronously from a deterministic start), then drawn as static SVG,
 // so it never jitters. Hover shows the numbers; clicking a node opens the wallet page.
-export default function NetworkGraph({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
+// Linked groups have no volume between wallets: there, size and width count shared markets.
+export default function NetworkGraph({ nodes, edges, linked = false }: { nodes: GraphNode[]; edges: GraphEdge[]; linked?: boolean }) {
   const [hover, setHover] = useState<string | null>(null);
   const shown = useMemo(() => [...nodes].sort((x, y) => y.size - x.size).slice(0, MAX_NODES), [nodes]);
 
@@ -92,13 +94,7 @@ export default function NetworkGraph({ nodes, edges }: { nodes: GraphNode[]; edg
   if (shown.length === 0) return <p className="state">No wallets to draw.</p>;
   return (
     <div className="graph-wrap">
-      <svg viewBox={`${layout.box.x0} ${layout.box.y0} ${layout.box.w} ${layout.box.h}`} style={{ maxWidth: layout.box.w * 1.5 }} role="group" aria-label="Wallet network of this cluster">
-        <defs>
-          <pattern id="graph-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="5" height="5" fill="var(--bg)" />
-            <line x1="1" x2="1" y1="0" y2="5" stroke="var(--text)" strokeWidth="1.6" />
-          </pattern>
-        </defs>
+      <svg viewBox={`${layout.box.x0} ${layout.box.y0} ${layout.box.w} ${layout.box.h}`} style={{ maxWidth: layout.box.w * 1.6 }} role="group" aria-label="Wallet network of this cluster">
         {drawn.map((e) => {
           const p = layout.pos.get(e.a)!;
           const q = layout.pos.get(e.b)!;
@@ -114,7 +110,7 @@ export default function NetworkGraph({ nodes, edges }: { nodes: GraphNode[]; edg
           const p = layout.pos.get(n.id)!;
           return (
             <Link key={n.id} to={`/wallets/${n.id}`} aria-label={`Wallet ${n.id}`} onFocus={() => setHover(n.id)} onBlur={() => setHover(null)}>
-              <circle className="graph-node" style={n.hot ? { fill: "url(#graph-hatch)" } : undefined} cx={p.x} cy={p.y} r={layout.radius(n.size)}
+              <circle className={`graph-node${n.hot ? " hot-node" : ""}`} cx={p.x} cy={p.y} r={layout.radius(n.size)}
                 onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}>
                 <title>{n.id}</title>
               </circle>
@@ -137,8 +133,10 @@ export default function NetworkGraph({ nodes, edges }: { nodes: GraphNode[]; edg
         ) : (
           <span className="muted">
             {fmtCount(shown.length)} wallets{nodes.length > shown.length ? ` (largest ${MAX_NODES} of ${fmtCount(nodes.length)})` : ""},
-            {" "}{fmtCount(drawn.length)} links. Hover a wallet for its numbers; click it to open its page.
-            Node size = volume, line width = volume between two wallets (largest: {fmtUsd(maxW)}).
+            {" "}{fmtCount(drawn.length)} links. Hover a wallet for its numbers; click it to open its page.{" "}
+            {linked
+              ? `Node size = number of markets, line width = markets two wallets share (most: ${fmtCount(maxW)}).`
+              : `Node size = volume, line width = volume between two wallets (largest: ${fmtUsd(maxW)}).`}
           </span>
         )}
       </div>
