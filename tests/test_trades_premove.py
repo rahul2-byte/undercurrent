@@ -61,7 +61,7 @@ def test_file_keeps_the_page_columns_and_the_old_probability(data):
     scores = pa.table({"block_number": [r["block_number"] for r in rows],
                        "log_index": [r["log_index"] for r in rows],
                        "prob": [0.6 + 0.3 * r["label"] for r in rows]})
-    out = config.premove_scores_path()
+    out = config.table_path("premove_scores")
     assert premove.write(scores, out) == 400
     t = pq.read_table(out)
     assert set(t["split"].to_pylist()) == {"test"} and min(t["ts"].to_pylist()) >= V2_FROM_TS

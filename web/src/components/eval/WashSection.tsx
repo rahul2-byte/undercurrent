@@ -1,10 +1,9 @@
 import { DotIntervalChart, Figure, type DotRow } from "./charts";
 import { fci, fdate, fint, fpct, fx, list, num, pair, str } from "./evalutil";
-import type { Finding } from "./findings";
+import type { Finding, Json } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
-import type { Json } from "./useEvalData";
-import type { ApiState } from "../../useApi";
 import { fmtUsd } from "../../format";
+import type { ApiState } from "../../useApi";
 
 const usd = (x: number | null) => (x === null ? "n/a" : fmtUsd(x));
 
@@ -118,7 +117,7 @@ export default function WashSection({ state, finding }: { state: ApiState<Json>;
         ({fpct(num(d, "real_data.wash_share_by_window.election_2024"))} against {fpct(num(d, "real_data.wash_share_by_window.recent_2026"), 2)} in late 2026).
         The detector finds {fpct(num(d, "injection.recall.ring.rate"), 0)} of planted rings and {fpct(num(d, "injection.recall.pair_round_trip.rate"), 0)} of pair round trips, but
         it also flags {fpct(num(d, "injection.decoys_false_positive.decoy_mm_pair_inventory.rate"))} of two-market-maker decoys. That decoy rate is the weak spot, and
-        precision on real data is not measured: the {fint(num(d, "review_set.rows"))}-row human review set is exported but unlabelled. So the share is "wash-like by this rule", not a measured
+        precision on real data is not measured. So the share is "wash-like by this rule", not a measured
         wash rate. The linked-wallet test produced no false links under the permutation null and {fint(num(d, "link_null.circular_shift_null.significant_per_replicate.0"))} to{" "}
         {fint(num(d, "link_null.circular_shift_null.significant_per_replicate.1"))} under the stricter shift null, against {fint(num(d, "link_null.real_significant"))} found.
       </p>
@@ -148,7 +147,7 @@ export default function WashSection({ state, finding }: { state: ApiState<Json>;
       <Limits
         doc="docs/methods/wash.md"
         items={[
-          "Precision on real data is unmeasured: the human review labels are pending, so the volume share is wash-like by this rule, not a wash rate.",
+          "Precision on real data is unmeasured, so the volume share is wash-like by this rule, not a wash rate.",
           "Legitimate market makers can look like round trips; the decoy rate above is the honest cost of a flow-based rule.",
           "No funding links: wallets of one owner that never trade together are invisible, and a link is correlation, not ownership.",
           "Recall is for our own planted patterns only; rings across a UTC midnight and noisier round trips are missed.",

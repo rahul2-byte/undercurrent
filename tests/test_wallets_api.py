@@ -49,7 +49,7 @@ def write_scores(rows=ROWS):
     schema = pa.schema([("wallet", pa.string()), ("period", pa.string()),
                         *[(n, t) for n, t in SCORE_COLUMNS], ("reasons", pa.list_(pa.string()))])
     t = pa.Table.from_pylist(rows).select(schema.names).cast(schema)
-    pq.write_table(t, _mk(config.wallet_scores_path()))
+    pq.write_table(t, _mk(config.table_path("wallet_scores")))
 
 
 def _mk(path):
@@ -74,11 +74,11 @@ def write_markouts():
         ("mo_5m", pa.float32()), ("mo_1h", pa.float32()), ("mo_6h", pa.float32()),
         ("mo_24h", pa.float32()), ("cut", pa.uint8()), ("res_ret", pa.float32()),
         ("res_ts", pa.int64()), ("label", pa.int8())]))
-    pq.write_table(t, _mk(config.order_markouts_path()))
+    pq.write_table(t, _mk(config.table_path("order_markouts")))
     reasons = [{"market_id": r["market_id"], "block_number": r["block_number"],
                 "log_index": 1, "taker": A1, "reasons": ["order was 6x the market's p99"]}
                for r in rows[-3:-1]]
-    pq.write_table(pa.Table.from_pylist(reasons), _mk(config.trade_scores_path()))
+    pq.write_table(pa.Table.from_pylist(reasons), _mk(config.table_path("trade_scores")))
 
 
 def test_files_missing_feed_is_empty_and_profile_404(client):
@@ -135,7 +135,7 @@ def test_profile_with_and_without_wash_file(client):
     # wash file present: its fields appear
     pq.write_table(pa.table({"wallet": [A1], "wash_usd": [123.0], "wash_share": [0.25],
                              "cluster_id": ["c7"], "linked_group_id": ["g2"]}),
-                   _mk(config.wallet_wash_path()))
+                   _mk(config.table_path("wallet_wash")))
     w = client.get(f"/api/wallets/{A1}").json()["wash"]
     assert w == {"available": True, "wash_usd": 123.0, "wash_share": 0.25, "cluster_id": "c7",
                  "linked_group_id": "g2"}
@@ -154,7 +154,7 @@ def test_untested_wallet_verdict_and_bad_addresses(client):
 
 
 def test_eval_endpoint(client):
-    path = config.traders_eval_path()
+    path = config.eval_path("traders_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"params": {"primary_horizon_h": 6}}))
     assert client.get("/api/eval/traders").json()["params"]["primary_horizon_h"] == 6

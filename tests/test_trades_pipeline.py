@@ -230,7 +230,7 @@ def e2e(data_dir, monkeypatch):
     mk = [market("e1", "Will Alice win the 2024 election?"), market("r1"), market("r2")]
     raw_dataset(data_dir, trades, mk)
     build_warehouse()
-    path = config.moves_path()
+    path = config.table_path("moves")
     path.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(moves, schema=pa.schema(moves_run.MOVE_COLUMNS)), path)
     monkeypatch.setattr(trades_run, "MIN_FREE_GB", 0)
@@ -251,7 +251,7 @@ def test_score_trades_end_to_end(e2e):
     for r in trades:
         ydir = 1 if (r["taker_direction"] == "BUY") == (r["nonusdc_side"] == "token1") else -1
         seen.add((r["market_id"], r["block_number"], r["taker"], ydir))
-    t = pq.read_table(config.trade_scores_path())
+    t = pq.read_table(config.table_path("trade_scores"))
     assert t.num_rows == len(seen) == summary["orders"]
     assert summary["orders_without_wallet_history"] == 0
     assert t.column_names == [f.name for f in trades_run.SCORES_SCHEMA]
@@ -278,7 +278,7 @@ def test_score_trades_end_to_end(e2e):
     assert ts[sp == "test"].min() >= splits.test_start
     assert (sp[win == "election_2024"] == "train").all()
 
-    ev = json.loads(config.trade_eval_path().read_text())
+    ev = json.loads(config.eval_path("trade_anomaly_eval").read_text())
     m = ev["test"]["metrics"]
     for k in ("model_b", "model_a", "big_trade_rule", "market_state_only", "base_rate"):
         assert 0 <= m[k]["pr_auc"]["value"] <= 1
@@ -330,7 +330,7 @@ def test_market_features_ignore_later_trades_through_the_warehouse(data_dir, tmp
         work.mkdir()
         pairs = [{"market_id": "p1", "win": "election_2024", "n": 999}]
         # a moves file is needed by the stage; an empty one is fine
-        path = config.moves_path()
+        path = config.table_path("moves")
         path.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(pa.schema(moves_run.MOVE_COLUMNS).empty_table(), path)
         stages.market_chunk((0, pairs, str(work), str(tmp_path / "spill"), str(path), Splits()))

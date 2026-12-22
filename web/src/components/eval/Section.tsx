@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { ApiState } from "../../useApi";
 import { Calm, FloatScene } from "../Boat";
-import Loading from "../Loading";
-import { TableWrap } from "../Page";
 import { Figure } from "./charts";
 import { Verdict, type Finding } from "./findings";
+import Loading from "../Loading";
+import { TableWrap } from "../Page";
+import type { ApiState } from "../../useApi";
 
 // Shared building blocks for the Results page. Every section reads in the same order: the question,
 // the answer, the claim; what held up and, with the same weight, the catch; the chart; then further
@@ -98,7 +98,7 @@ export function Section({ id, finding: f, question, title, verdict, intro, state
   );
 }
 
-export interface Col {
+interface Col {
   h: ReactNode;
   num?: boolean;
 }

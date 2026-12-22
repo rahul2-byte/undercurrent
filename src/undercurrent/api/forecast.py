@@ -54,7 +54,7 @@ class MarketForecast(BaseModel):
 
 def _evaluation() -> dict:
     try:
-        d = json.loads(config.move_forecast_eval_path().read_text())
+        d = json.loads(config.eval_path("move_forecast_eval").read_text())
         m, bins = d["model"], d["bins"]
         sports = next((t for t in d["topics"] if t["topic"] == "sports"), None)
         top = bins[-1]["n"]
@@ -71,7 +71,7 @@ def _evaluation() -> dict:
 
 @router.get("/markets/{market_id}/forecast", response_model=MarketForecast)
 def market_forecast(market_id: str, db: Db) -> MarketForecast:
-    path = config.move_forecast_path()
+    path = config.table_path("move_forecast")
     found = [] if not path.exists() else rows(
         db,
         "SELECT ts, p, y_any FROM read_parquet(?) WHERE market_id = ? ORDER BY ts",

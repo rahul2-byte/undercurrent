@@ -1,1 +1,1 @@
-"""Move explainer: evidence packs, timeline, rule-based and LLM explanations."""
+"""Move explainer: evidence packs, timeline, rule-based explanations, checks."""

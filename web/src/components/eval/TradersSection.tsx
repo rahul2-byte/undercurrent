@@ -1,8 +1,7 @@
-import { Bars, DotIntervalChart, Figure, SplitBars, type Tone } from "./charts";
+import { Bars, DotIntervalChart, Figure, type Tone } from "./charts";
 import { fci, fdate, fint, fpct, fsigned, fx, num, pair, str } from "./evalutil";
-import type { Finding } from "./findings";
+import type { Finding, Json } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
-import type { Json } from "./useEvalData";
 import { useApi, type ApiState } from "../../useApi";
 
 const RANKINGS: { key: string; label: string; tone: Tone }[] = [
@@ -13,15 +12,6 @@ const RANKINGS: { key: string; label: string; tone: Tone }[] = [
   { key: "volume", label: "Total volume", tone: "base" },
   { key: "roi", label: "Return if held to the end", tone: "base" },
   { key: "random", label: "Random", tone: "base" },
-];
-
-// The clean ranking test of decision 0018: every ranking's lead, split by the price.
-const SPLIT = [
-  { key: "price_level_only_hit", label: "Ranked by buying price alone" },
-  { key: "hit_rate", label: "Ranked by hit rate" },
-  { key: "shrunk_edge", label: "Ranked by our edge score" },
-  { key: "excess_hit_shrunk", label: "Ranked by hit rate after price" },
-  { key: "excess_edge_shrunk", label: "Ranked by edge after price" },
 ];
 
 const GROUPS: { key: string; label: string; tone: Tone }[] = [
@@ -63,9 +53,6 @@ export default function TradersSection({ state, finding }: { state: ApiState<Jso
 
   // Decision 0018 and its follow-up: how much of the result is the price level.
   const adj = useApi<Json>("/api/eval/traders-adjusted").data;
-  const ranking = useApi<Json>("/api/eval/trader-ranking").data;
-  const gap = (k: string, part: string) => num(ranking, `unseen.result.rankings.${k}.gap_edge${part}.value`);
-  const splitRows = SPLIT.map((r) => ({ label: r.label, base: gap(r.key, "_price"), rest: gap(r.key, "_excess") }));
   const group = (k: string, f: string) => num(adj, `persistence.groups.${k}.${f}`);
   const passed = (period: string, f: string) => num(adj, `periods.${period}.${f}`);
   const byPriceAlone = num(adj, "calibration.p1.placebo_unadjusted.n_q_lt_0.1");
@@ -122,21 +109,6 @@ export default function TradersSection({ state, finding }: { state: ApiState<Jso
               max={0.05}
             />
           </Figure>
-          {ranking && (
-            <Figure
-              caption="How much of it is just the price they buy at?"
-              sub="How far the top tenth of a ranking stayed ahead of the rest later, in log-odds. Grey: what any order at the same buying price got. Blue: what is left."
-              note="One test on weeks not used to choose anything: ranked on 1 September to 13 October, measured on 15 October to 18 November 2026. Buying price alone, using no results at all, does about as well as the hit rate."
-            >
-              <SplitBars
-                title="Lead of the top tenth, split into price and the rest"
-                desc={splitRows.map((r) => `${r.label}: price ${fsigned(r.base)}, rest ${fsigned(r.rest)}`).join("; ")}
-                rows={splitRows}
-                keys={["The price alone", "Left after price"]}
-                fmt={(x) => fsigned(x)}
-              />
-            </Figure>
-          )}
           {adj && (
             <Figure
               caption="Wallets that passed only because of price stayed ahead less often"

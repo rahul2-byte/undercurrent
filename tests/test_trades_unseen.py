@@ -1,7 +1,5 @@
 """The recipe and the unseen-weeks test, on small random tables with a planted signal."""
 
-import re
-from pathlib import Path
 from types import SimpleNamespace
 
 import joblib
@@ -88,10 +86,3 @@ def test_question_compares_every_contestant(quick):
     assert abs(p.mean() - t.y[test].mean()) < 0.05  # corrected to the natural rate
     with pytest.raises(ValueError, match="scores for"):
         unseen._question(t, fit, t, fit, t, test, None, net[:-1], 5, lambda *_: None)
-
-
-def test_the_network_script_uses_the_same_cut_offs():
-    text = (Path(__file__).parents[1] / "scripts" / "tape_net.py").read_text()
-    numbers = {int(v.replace("_", "")) for v in re.findall(r"\b1_7\d\d_\d{3}_\d{3}\b", text)}
-    want = {S[k] for k in ("dev_val", "unseen_from", "forward_val", "forward_test")}
-    assert numbers == want | {config.WINDOW_BOUNDS["election_2024"][1]}

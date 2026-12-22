@@ -2,7 +2,7 @@
 
 What: a JSON-able dict per move holding the facts an explanation may use, each with a stable
 `id` ("move:...", "trade:block:log", "order:block:log", "wallet:0x...", later "news:...").
-Why ids: an explanation (rule-based or LLM) must point at the evidence for each claim, and a
+Why ids: an explanation must point at the evidence for each claim, and a
 checker can then verify mechanically that the id exists and that the timestamp it is attached to
 matches the evidence. Free-text citations cannot be checked that way.
 
@@ -10,7 +10,7 @@ Why this universe: all `information` moves (they persisted, so a real reason is 
 the largest `reverted` moves (a contrast group: spikes that disappeared, where "unclear" or
 "flow" is the expected answer and a good explainer should not invent a news cause). `resolution`
 moves are excluded: the cause is the market ending, not news or flow. Reverted moves are capped
-(config.EXPLAIN_MAX_REVERTED) to keep the GDELT budget and the website focused.
+(MAX_REVERTED) to keep the GDELT budget and the website focused.
 
 The heavy part is a handful of set-based DuckDB queries over a temp table of the universe, not
 one query per move; run it under `flock data/.heavy.lock`.
@@ -29,6 +29,7 @@ import duckdb
 from undercurrent import config
 from undercurrent.trades.core import LOG_SHIFT
 
+MAX_REVERTED = 1500
 CONTEXT_S = 2 * 3600
 PATH_POINTS = 240  # downsampled price path length (1-minute data, then bucketed)
 TOP_WALLETS = 5
@@ -63,13 +64,13 @@ def _src(path) -> str:
 
 def select_universe(con: duckdb.DuckDBPyConnection, max_reverted: int | None = None) -> list[dict]:
     """All information moves + the largest reverted ones, with market text. Ordered by size."""
-    cap = config.EXPLAIN_MAX_REVERTED if max_reverted is None else max_reverted
+    cap = MAX_REVERTED if max_reverted is None else max_reverted
     cur = con.execute(
         f"""WITH mv AS (
               SELECT mv.*, m.question, m.event_title, m.event_id, m.event_slug, m.end_date,
                      row_number() OVER (PARTITION BY mv.kind ORDER BY abs(mv.delta_pp) DESC,
                                         mv.move_id) AS rk
-              FROM {_src(config.moves_path())} mv JOIN markets m ON m.id = mv.market_id
+              FROM {_src(config.table_path("moves"))} mv JOIN markets m ON m.id = mv.market_id
               WHERE mv.kind IN ('information', 'reverted'))
             SELECT * EXCLUDE (rk) FROM mv WHERE kind = 'information' OR rk <= ?
             ORDER BY abs(delta_pp) DESC, move_id""",
@@ -159,9 +160,9 @@ def _wallet_info(con, wallets_by_win: dict[str, set[str]]) -> dict[tuple[str, st
     res = con.execute(
         f"""SELECT w.wallet, w.win, s.n_orders, s.edge_6h, s.edge_6h_lo, s.edge_6h_hi, s.q_value,
                    s.anom_pct, s.reasons, ww.wash_share, ww.cluster_id
-            FROM w LEFT JOIN {_src(config.wallet_scores_path())} s
+            FROM w LEFT JOIN {_src(config.table_path("wallet_scores"))} s
                    ON s.wallet = w.wallet AND s.period = w.win
-                 LEFT JOIN {_src(config.wallet_wash_path())} ww ON ww.wallet = w.wallet"""
+                 LEFT JOIN {_src(config.table_path("wallet_wash"))} ww ON ww.wallet = w.wallet"""
     ).fetchall()
     keys = ("n_orders", "edge", "edge_lo", "edge_hi", "q_value", "anomaly_pct", "reasons",
             "wash_share", "cluster_id")
@@ -175,7 +176,7 @@ def _pre_orders(con) -> dict[str, list[dict]]:
                      s.score_a, s.prob_b, s.reasons, u.start_ts,
                      row_number() OVER (PARTITION BY u.move_id
                          ORDER BY s.prob_b DESC, s.usd DESC, s.block_number, s.log_index) AS rk
-              FROM u JOIN {_src(config.trade_scores_path())} s
+              FROM u JOIN {_src(config.table_path("trade_scores"))} s
                 ON s.market_id = u.market_id AND s.direction = u.dir
                AND s.ts >= u.start_ts - {PRE_WINDOW_S} AND s.ts <= u.start_ts
                AND s.block_number * {1 << LOG_SHIFT} + s.log_index < u.start_key)
@@ -194,7 +195,7 @@ def _pre_orders(con) -> dict[str, list[dict]]:
 def _related(con) -> dict[str, list[dict]]:
     res = con.execute(
         f"""WITH ev AS (
-              SELECT mv.*, m.event_id, m.question FROM {_src(config.moves_path())} mv
+              SELECT mv.*, m.event_id, m.question FROM {_src(config.table_path("moves"))} mv
               JOIN markets m ON m.id = mv.market_id WHERE m.event_id IS NOT NULL)
             SELECT a.move_id, b.move_id, b.market_id, b.question, b.direction, b.kind,
                    b.start_ts, b.delta_pp, b.usd_volume,
@@ -241,7 +242,7 @@ def build_base_packs(max_reverted: int | None = None, limit: int | None = None,
     log(f"pre-move orders {time.time() - t0:.0f}s")
     related = _related(con)
     mw = {r[0]: r[1] for r in con.execute(
-        f"SELECT market_id, wash_share FROM {_src(config.wash_path('market_wash'))}").fetchall()}
+        f"SELECT market_id, wash_share FROM {_src(config.table_path('market_wash'))}").fetchall()}
     con.close()
     packs = []
     for m in moves:

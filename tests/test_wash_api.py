@@ -23,7 +23,7 @@ def market_row(mid, window, focus, rep, rt=0.0, ring=0.0, self_=0.0):
 
 
 def write(name, rows):
-    path = config.wash_path(name)
+    path = config.table_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows), path)
 
@@ -147,7 +147,7 @@ def test_market_breakdown_and_eval(wash_client):
     assert clean["available"] and clean["wash_usd"] == 0 and clean["top_pairs"] == []
     unknown = wash_client.get("/api/markets/m4/wash").json()  # exists, was not analysed
     assert unknown["available"] is False
-    path = config.wash_eval_path()
+    path = config.eval_path("wash_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"injection": {"n_patterns": 3}}))
     assert wash_client.get("/api/eval/wash").json()["injection"]["n_patterns"] == 3

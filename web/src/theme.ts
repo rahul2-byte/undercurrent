@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 // Light / dark theme. The truth is the data-theme attribute on <html> (set before first paint in
 // index.html); every colour is a CSS variable that depends on it. Canvas charts cannot read CSS
 // variables, so they take `chartColors()` and are rebuilt when `useTheme()` changes.
-export type Theme = "light" | "dark";
+type Theme = "light" | "dark";
 
 const listeners = new Set<() => void>();
 const current = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");

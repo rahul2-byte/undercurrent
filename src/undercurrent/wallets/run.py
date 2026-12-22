@@ -39,7 +39,6 @@ MAX_WORKERS = 3
 WORKER_MEMORY = "1GB"
 CHUNK_FILLS = 1_500_000  # fills per markout chunk (bounds the arrays a worker holds)
 PRIMARY_H = scores.PRIMARY
-SQL_SUMS = [f"{k}{h}" for h in scores.HORIZONS for k in ("n", "w", "s", "q", "ss", "h", "g", "u")]
 
 
 class Paths:
@@ -340,7 +339,7 @@ def score_wallets(limit_markets: int | None = None, workers: int = 3, keep_work:
                   eligible: tuple[int, int] = (ELIGIBLE_N, ELIGIBLE_M), log=print) -> dict:
     prm = prm or MoveParams()
     workers = max(1, min(workers, MAX_WORKERS))
-    scores_path = config.trade_scores_path()
+    scores_path = config.table_path("trade_scores")
     if not scores_path.exists():
         raise RuntimeError(f"{scores_path} not found. Run `undercurrent score-trades` first.")
     paths = Paths(dev=bool(limit_markets))

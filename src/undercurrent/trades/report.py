@@ -266,7 +266,7 @@ def evaluate_run(
         "case_studies": cases,
         "runtime": round(time.time() - t0, 1),
     }
-    out = config.trade_eval_path()
+    out = config.eval_path("trade_anomaly_eval")
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(_clean(result), indent=2))

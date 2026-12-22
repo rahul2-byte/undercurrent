@@ -27,7 +27,7 @@ import argparse
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pyarrow as pa
@@ -48,7 +48,7 @@ WINDOWS = {
 
 
 def to_unix(day: str) -> int:
-    return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp())
+    return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC).timestamp())
 
 
 def windows_unix() -> list[tuple[str, int, int]]:
@@ -148,7 +148,7 @@ def main() -> None:
         "windows_utc": WINDOWS,
         "trades": trades,
         "markets": markets,
-        "fetched_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     print("done:", json.dumps(manifest), flush=True)

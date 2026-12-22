@@ -24,12 +24,10 @@ from __future__ import annotations
 import ctypes
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
 
 from undercurrent.live import engine_moves, engine_orders, engine_wash
 from undercurrent.live.engine_meta import UNKNOWN, MarketMeta
@@ -86,13 +84,11 @@ class Engine:
     """State plus the code that advances it. `store`, `models`, `info` and `scores` are services
     that are not part of the state (they are attached again after a restart)."""
 
-    _SERVICES = ("store", "info", "scores", "scorer", "forecaster", "lag", "record_dir",
-                 "on_minute")
+    _SERVICES = ("store", "info", "scores", "scorer", "forecaster", "lag", "on_minute")
 
     def __init__(
         self, warm: Warm, start_ts: int, store, *, models=None, info=None, scores=None,
-        config: EngineConfig | None = None, record_dir: Path | None = None,
-        first_block: int | None = None, forecaster=None,
+        config: EngineConfig | None = None, first_block: int | None = None, forecaster=None,
     ) -> None:
         self.cfg = config or EngineConfig()
         self.start_ts = start_ts
@@ -118,20 +114,16 @@ class Engine:
         self.counters = {"batches": 0, "fills": 0, "orders": 0, "orders_scored": 0,
                          "alerts_order": 0, "detector_runs": 0, "processing_s": 0.0}
         self._since_health = [0, 0.0]  # fills, seconds
-        self._record: list[pa.Table] = []
         self._checkpoint_due = False
-        self.attach(store, models=models, info=info, scores=scores, record_dir=record_dir,
-                    forecaster=forecaster)
+        self.attach(store, models=models, info=info, scores=scores, forecaster=forecaster)
         self._register_known_moves()
 
-    def attach(self, store, *, models=None, info=None, scores=None, record_dir=None,
-               forecaster=None) -> None:
+    def attach(self, store, *, models=None, info=None, scores=None, forecaster=None) -> None:
         self.store, self.info, self.scores = store, info, scores
         self.scorer = engine_orders.Scorer(models)
         self.forecaster = forecaster  # None: no predictions, everything else works
         if "threads" not in self.__dict__:  # a checkpoint from before there were threads
             self.threads = ThreadBook()
-        self.record_dir = record_dir
         self.lag = None  # callable(to_ts) -> seconds behind the source
         self.on_minute = None  # callable(boundary), used by the evaluation
 
@@ -362,8 +354,6 @@ class Engine:
             return
         c, self.scored = res["cols"], res
         self.counters["orders_scored"] += len(c["ts"])
-        if self.record_dir is not None:
-            self._record_orders(res)
         hit = np.flatnonzero((c["score_a"] >= np.float32(self.cfg.order_threshold))
                              & (c["usd"] >= self.cfg.order_min_usd))
         for i in hit.tolist():
@@ -480,9 +470,6 @@ class Engine:
         self.store.write_trades(hour - HOUR, self.hour_tables)
         self.hour_tables = []
         self.store.prune(cutoff)
-        self._flush_record(hour - HOUR)
-        if self.record_dir is None:  # day totals are only for the evaluation's record
-            self.wash.finished_days.clear()
         self.wallets.compact()
         if cutoff // DAY > prev // DAY:
             self._evict(cutoff)
@@ -514,29 +501,3 @@ class Engine:
         if cutoff > self.closed:
             self._close(cutoff)
         self.store.write_trades(self.clock // HOUR * HOUR, self.hour_tables)
-        self._flush_record(self.clock // HOUR * HOUR, final=True)
-
-    # --- records for the evaluation -----------------------------------------------------------
-    def _record_orders(self, res: dict) -> None:
-        cols = {k: v for k, v in res["cols"].items() if k != "wallet_known"}
-        cols["market_id"] = pa.array([m.mid for m in res["markets"]])
-        cols["reasons"] = pa.array(res["reasons"], pa.list_(pa.string()))
-        self._record.append(pa.table(cols))
-
-    def _flush_record(self, hour: int, final: bool = False) -> None:
-        if self.record_dir is None:
-            return
-        self.record_dir.mkdir(parents=True, exist_ok=True)
-        if self._record:
-            pq.write_table(pa.concat_tables(self._record),
-                           self.record_dir / f"orders-{hour}.parquet", compression="zstd")
-            self._record = []
-        days = list(self.wash.finished_days)
-        if final:  # the day still running when the source ended
-            today = (self.closed - 1) // DAY
-            days += [(today, m, w, u) for m, (w, u) in self.wash.market_usd.items()]
-        if days:
-            day, m, wash, usd = zip(*days, strict=True)
-            pq.write_table(pa.table({
-                "day": day, "market_id": [self.markets[i].mid for i in m], "wash_usd": wash,
-                "usd": usd}), self.record_dir / "wash_days.parquet")

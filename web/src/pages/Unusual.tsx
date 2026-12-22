@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { PremoveEval, UnusualPage } from "../api";
 import { Calm } from "../components/Boat";
+import { fpct } from "../components/eval/evalutil";
+import FindingNote from "../components/FindingNote";
 import Loading from "../components/Loading";
 import { PageHead, Pager } from "../components/Page";
-import FindingNote from "../components/FindingNote";
 import Term from "../components/Term";
 import UnusualTable from "../components/UnusualTable";
-import { fpct } from "../components/eval/evalutil";
 import { fmtDate } from "../format";
 import { useApi } from "../useApi";
-import "../data.css";
 
 const PAGE = 50;
 
@@ -49,7 +48,7 @@ export default function UnusualPageView() {
   const query = new URLSearchParams({ model, min_usd: minUsd, limit: String(PAGE), offset: String(page * PAGE) });
   if (q) query.set("q", q);
   if (window) query.set("window", window);
-  const { data, error, loading } = useApi<UnusualPage>(`/api/unusual-trades?${query}`, true);
+  const { data, error, loading } = useApi<UnusualPage>(`/api/unusual-trades?${query}`, { keepPrevious: true });
 
   const rebuilt = model === "b" && data?.premove_model === "rebuilt";
   const test = useApi<PremoveEval>(rebuilt ? "/api/eval/premove" : null).data;

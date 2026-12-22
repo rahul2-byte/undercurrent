@@ -93,7 +93,7 @@ def test_fix_reports_the_error_before_and_after(raw, monkeypatch):
     res = bt.fix(transport=FakeNode(), log=lambda m: None)
     assert res["source_error"]["max_s"] > 3_000 and res["error_after"]["max_s"] <= 1
     assert res["other_windows_error"]["max_s"] == 0
-    assert json.loads(config.block_times_eval_path().read_text()) == res
+    assert json.loads(config.eval_path("block_times").read_text()) == res
     # the chart: the source falls behind steadily, 0.2 seconds per block
     times, behind = zip(*res["clock"], strict=True)
     assert list(times) == sorted(times) and behind[0] < 60 and 3_900 < behind[-1] <= 4_000

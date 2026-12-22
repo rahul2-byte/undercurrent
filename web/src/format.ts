@@ -28,10 +28,6 @@ export function fmtUtc(ts: number, seconds = false): string {
   return `${date} ${time}`;
 }
 
-export function fmtDay(ts: number): string {
-  return fmtUtc(ts).slice(0, 10);
-}
-
 export const shorten = (hex: string): string =>
   hex.length > 14 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
 
@@ -54,6 +50,14 @@ export const fmtDayMonth = (ts: number): string => {
 export const fmtDate = (ts: number): string => `${fmtDayMonth(ts)} ${new Date(ts * 1000).getUTCFullYear()}`;
 /** "27 Oct 2026, 01:41:51" */
 export const fmtStamp = (ts: number): string => `${fmtDate(ts)}, ${fmtUtc(ts, true).slice(11)}`;
+
+/** How long something took or lagged: "40 s", "12 min", "2.5 h". */
+export function fmtDelay(s: number): string {
+  if (s < 90) return `${Math.round(s)} s`;
+  if (s < 5400) return `${Math.round(s / 60)} min`;
+  if (s < 2 * 86_400) return `${(s / 3600).toFixed(1)} h`;
+  return `${Math.round(s / 86_400)} days`;
+}
 
 // --- price moves ---------------------------------------------------------------------------
 
@@ -98,3 +102,25 @@ export const SPLIT_LABELS: Record<string, string> = {
 };
 
 export const fmtMinutes = (m: number): string => (m < 120 ? `${m.toFixed(0)} min` : `${(m / 60).toFixed(1)} h`);
+
+// --- traders and wash-like volume --------------------------------------------
+
+// Markouts and edges are in logit units (log-odds). Shown signed with two decimals.
+export const fmtLogit = (x: number | null): string =>
+  x === null ? "n/a" : Math.abs(x) < 0.005 ? "0.00" : `${x >= 0 ? "+" : "\u2212"}${Math.abs(x).toFixed(2)}`;
+
+export const fmtCi = (lo: number | null, hi: number | null): string =>
+  lo === null || hi === null ? "n/a" : `${fmtLogit(lo)} to ${fmtLogit(hi)}`;
+
+export function fmtQ(q: number | null): string {
+  if (q === null) return "not tested";
+  return q < 0.001 ? "< 0.001" : q.toFixed(q < 0.1 ? 3 : 2);
+}
+
+const SIGNIFICANT = 0.1;
+export const isSignificant = (q: number | null): boolean => q !== null && q < SIGNIFICANT;
+export const fmtPercentile = (p: number | null): string => (p === null ? "n/a" : fmtTop(p));
+export const fmtShare = (x: number | null): string => (x === null ? "n/a" : `${(x * 100).toFixed(0)}%`);
+
+/** A wash-like share: one decimal below 10%, where the difference matters. */
+export const fmtWashShare = (x: number): string => (x >= 0.1 ? `${(x * 100).toFixed(0)}%` : `${(x * 100).toFixed(1)}%`);

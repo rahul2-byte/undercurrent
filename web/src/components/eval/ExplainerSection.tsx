@@ -1,9 +1,8 @@
 import { DotIntervalChart, Figure } from "./charts";
-import type { Finding } from "./findings";
+import { NA, fdate, fpct, num, str } from "./evalutil";
+import type { Finding, Json } from "./findings";
 import { Limits, Section } from "./Section";
 import { TableWrap } from "../Page";
-import { NA, fdate, fpct, num, str } from "./evalutil";
-import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
 // The move explainer's evaluation (/api/eval/explainer): what was searched, what the rules
@@ -63,7 +62,6 @@ function Results({ d }: { d: Json }) {
       fpct(num(d, `${week}.week_earlier_strong`)),
     ];
   });
-  const llm = str(d, "llm.status");
   return (
     <>
       <p className="eval-text">
@@ -87,10 +85,6 @@ function Results({ d }: { d: Json }) {
         {mins(num(d, "lead_time.minutes_all_with_news.median"))}. Trading clearly came first in{" "}
         {fpct(num(d, "lead_time.share_trading_clearly_before_news"))} of the {count(num(d, "lead_time.n_moves"))} searched moves that did not start during a match. A headline can be published
         earlier than GDELT saw it, and the search misses articles whose headline does not name the subject.
-      </p>
-      <p className="eval-text muted">
-        LLM explanations: {llm === "run" ? `${count(num(d, "llm.n_ok"))} moves` : (llm ?? NA)}. No accuracy number
-        exists until the hand-label file is filled.
       </p>
     </>
   );
@@ -136,7 +130,7 @@ export default function ExplainerSection({ state, finding }: { state: ApiState<J
             "Headlines only: an article whose headline does not name the subject is missed.",
             "News times are when the GDELT feed saw an article, in steps of 15 minutes; it may have been published earlier.",
             "Moves that start during a match get no explanation, because the price simply follows the play.",
-            "No person has labelled the explanations yet, so there is no accuracy number.",
+            "There is no accuracy number: how often a label is right has not been measured.",
           ]}
         />
       }

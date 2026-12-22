@@ -1,10 +1,10 @@
 import { Link } from "react-router";
-import type { ApiState } from "../../useApi";
 import { span } from "../board/words";
 import { Bars, Figure, ReliabilityChart } from "./charts";
 import { fci, fdate, fint, fpct, fx, list, num, pair } from "./evalutil";
+import type { Json } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
-import type { Json } from "./useEvalData";
+import type { ApiState } from "../../useApi";
 
 // The test of the live board (decision 0021), twice: the model alone on orders after its training
 // period, then the whole loop on five replayed days, posting rules and referee included.

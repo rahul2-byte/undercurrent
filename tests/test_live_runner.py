@@ -3,7 +3,6 @@ disk guard. The warehouse is synthetic; nothing touches the network or the real 
 
 from __future__ import annotations
 
-import json
 import pickle
 import sqlite3
 
@@ -199,19 +198,6 @@ def test_lock_disk_and_replay_runs_are_refused(chain):
     run("live", stop_after=1)
     with pytest.raises(runner.RunnerError, match="live data"), runner.replay_guard("live"):
         pass
-
-
-def test_one_scored_order_in_ten_is_recorded(chain):
-    run("r")
-    import pyarrow.parquet as pq
-
-    files = sorted((config.live_dir() / "r" / "record").glob("orders-*.parquet"))
-    rows = pa.concat_tables([pq.read_table(f) for f in files])
-    block, log = rows["block"].to_numpy(), rows["log_index"].to_numpy()
-    assert rows.num_rows and ((block * 7919 + log) % runner.RECORD_EVERY == 0).all()
-    state = sqlite3.connect(config.live_dir() / "r" / "live.db").execute(
-        "SELECT counters FROM engine_state").fetchone()[0]
-    assert rows.num_rows < json.loads(state)["orders_scored"] / 3
 
 
 def test_a_large_batch_is_cut_on_the_block_grid():

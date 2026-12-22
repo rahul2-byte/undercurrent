@@ -162,12 +162,12 @@ def report(p, y, ts, market, moving, hour, x, cut: dict[str, float]) -> dict:
 
 def fit(log=print) -> dict:
     """Train on orders before 8 November, correct on 9 to 25 November, report on later ones."""
-    from undercurrent.live import feature_sample
+    from undercurrent.trades import feature_sample
 
     samples = sorted(feature_sample.cache_dir().glob("sample-*.parquet"))
     if not samples:
         raise SystemExit("no feature sample: run scripts/unseen_test.py inputs first")
-    d = training_table(samples[0], config.moves_path())
+    d = training_table(samples[0], config.table_path("moves"))
     x, y, ts, market = d["x"], d["y"], d["ts"], d["market"]
     old = ts < FIT_UNTIL
     model = recipe.fit(x[old], y[old], market[old], FEATURES, **PARAMS)
@@ -191,7 +191,7 @@ def fit(log=print) -> dict:
     tmp = path().with_suffix(".tmp")
     joblib.dump(model, tmp)
     tmp.replace(path())
-    config.live_forecast_eval_path().write_text(json.dumps(
+    config.eval_path("live_forecast_eval").write_text(json.dumps(
         {k: v for k, v in model.info.items() if k != "typical"}, indent=1))
     log(json.dumps(model.info, indent=1))
     return model.info

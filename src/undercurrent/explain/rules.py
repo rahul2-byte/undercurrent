@@ -1,8 +1,7 @@
-"""The rule-based explanation: a baseline, and what the website shows without an LLM.
+"""The explanation of a move: explicit rules over the facts of its evidence pack.
 
-Why a baseline first: an LLM explanation is only worth its cost if it beats something simple
-and checkable. These explicit rules also fix the vocabulary (driver labels, evidence ids) that
-the LLM output is then held to. The rules read the same facts the grounding checker recomputes.
+Why rules: every sentence can be traced to a fact, the same input always gives the same text, and
+the grounding checker can recompute the facts and hold the text to them.
 
 Driver labels
   news     news-led: a relevant article with a strong title match was seen no later than the

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -124,3 +125,26 @@ def client(warehouse):
 
     with TestClient(create_app()) as c:
         yield c
+
+
+def weighted_mean_and_cluster_se(
+    values: np.ndarray, weights: np.ndarray, clusters: np.ndarray
+) -> tuple[float, float, float]:
+    """The reference the vectorised wallet statistics are held to: USD-weighted mean, cluster-robust
+    standard error and t, for one wallet's orders.
+
+    theta = sum(w x) / sum(w). With cluster scores u_c = sum_{i in c} w_i (x_i - theta), the
+    CR1 estimator is Var(theta) = G/(G-1) * sum_c u_c^2 / (sum w)^2, G = number of clusters.
+    Returns (theta, se, t); se and t are NaN when there is a single cluster.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    weights = np.asarray(weights, dtype=np.float64)
+    _, inv = np.unique(clusters, return_inverse=True)
+    w_tot = weights.sum()
+    theta = float((weights * values).sum() / w_tot)
+    u = np.bincount(inv, weights=weights * (values - theta))
+    g = len(u)
+    if g < 2:
+        return theta, float("nan"), float("nan")
+    se = float(np.sqrt(g / (g - 1) * (u ** 2).sum()) / w_tot)
+    return theta, se, (theta / se if se > 0 else float("nan"))

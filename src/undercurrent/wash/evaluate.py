@@ -492,10 +492,8 @@ def _ist(dt: datetime) -> str:
 
 
 def evaluate(summary: dict | None = None, dev: bool = False, log=print) -> dict:
-    """Run the injection and link evaluations, summarise the real run, export the review set and
-    write wash_eval.json. `dev` writes under derived/wash_dev and does not touch docs/."""
-    from undercurrent.wash import review
-
+    """Run the injection and link evaluations, summarise the real run and write
+    wash_eval.json. `dev` writes under derived/wash_dev."""
     t0 = time.time()
     prm = core.WashParams()
     out = config.derived_dir() / ("wash_dev" if dev else "")
@@ -504,7 +502,6 @@ def evaluate(summary: dict | None = None, dev: bool = False, log=print) -> dict:
     try:
         inj = injection_eval(con, prm, log)
         link_inj = link_injection_eval(con, log)
-        review_info = review.export(con, out, dev=dev, log=log)
     finally:
         con.close()
     real = real_data_summary(out)
@@ -544,17 +541,14 @@ def evaluate(summary: dict | None = None, dev: bool = False, log=print) -> dict:
                        "bursts survive; this is the stricter check.",
         },
         "link_injection": link_inj,
-        "review_set": review_info,
         "not_measured": [
-            "Precision on real data: there are no labels. The human review set (docs/labeling/"
-            "wash_review_sample.csv) is exported with an empty label column; precision is pending "
-            "those labels.",
+            "Precision on real data: there are no labels.",
             "Funding links (USDC transfers between wallets) are not in the dataset.",
             "Injected patterns are our own, so recall is recall on what we thought of.",
         ],
         "eval_seconds": round(time.time() - t0, 1),
     }
-    path = out / "eval" / "wash_eval.json" if dev else config.wash_eval_path()
+    path = out / "eval" / "wash_eval.json" if dev else config.eval_path("wash_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(result, indent=2, default=float))

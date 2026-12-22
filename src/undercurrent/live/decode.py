@@ -281,11 +281,6 @@ def ctf_tokens_many(conditions: list[str],
     return out
 
 
-def ctf_tokens(condition_id: str, collateral: str) -> list[tuple[str, str]]:
-    """[(decimal token id, 'token1'/'token2')] of a two-outcome CTF condition."""
-    return [(t, side) for t, _, side, _ in ctf_tokens_many([condition_id], [collateral])]
-
-
 # --- Market text --------------------------------------------------------------------------
 #
 # Anyone can create a market or ask an oracle a question, so these bytes are hostile input:

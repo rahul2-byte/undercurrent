@@ -53,7 +53,7 @@ def peak_rss_mb(reset: bool = False) -> int:
 
 def run_replay(
     start_ts: int, end_ts: int, name: str = "replay-demo", *, speed: float | None = None,
-    fresh: bool = False, record: bool = False, blocks_per_batch: int = BLOCKS_PER_BATCH,
+    fresh: bool = False, blocks_per_batch: int = BLOCKS_PER_BATCH,
     engine_config: EngineConfig | None = None, warm_cache: bool = True,
     min_free_gb: float = MIN_FREE_GB, on_minute=None, wrap_source=None, log=print,
     metadata: str = "chain", provider: MarketProvider | None = None,
@@ -87,17 +87,13 @@ def run_replay(
     models = joblib.load(models_path) if models_path.exists() else None
     if models is None:
         log(f"warning: {models_path} not found; orders are not scored")
-    scores = TraderScores(config.wallet_scores_path(), end_ts)
+    scores = TraderScores(config.table_path("wallet_scores"), end_ts)
     forecaster = Forecaster.load()
-    record_dir = store.dir / "record" if record else None
-    if record_dir and not resumed:
-        for p in record_dir.glob("*.parquet"):
-            p.unlink()
     with threadpool_limits(limits=2):
         if engine is None:
             cfg = engine_config or EngineConfig()
             if engine_config is None:  # before the state is loaded, so the two do not add up
-                cfg.order_threshold = order_threshold(config.trade_scores_path(), start_ts)
+                cfg.order_threshold = order_threshold(config.table_path("trade_scores"), start_ts)
                 release_memory()
             log(f"order alert threshold {cfg.order_threshold:.6f} (from the week before)")
             with open_warehouse(path, memory="600MB") as build:  # its cache is freed after
@@ -107,13 +103,13 @@ def run_replay(
                                  cache_dir=cache, log=log)
             release_memory()
             engine = Engine(warm, start_ts, store, models=models, info=info, scores=scores,
-                            config=cfg, record_dir=record_dir, first_block=source.first_block,
+                            config=cfg, first_block=source.first_block,
                             forecaster=forecaster)
             del warm
             engine.metadata = metadata
             engine.sizes_at_start = engine.sizes()
         else:
-            engine.attach(store, models=models, info=info, scores=scores, record_dir=record_dir,
+            engine.attach(store, models=models, info=info, scores=scores,
                           forecaster=forecaster)
             log(f"resuming after block {engine.last_block}")
         engine.lag, engine.on_minute = source.lag, on_minute

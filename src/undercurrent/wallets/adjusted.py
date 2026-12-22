@@ -1,11 +1,11 @@
 """Wallet edge with the price level taken out, and the luck check run again on what is left.
 
 What: every order's 6 h result minus the average result of all orders of the SAME period at the
-same side price (the price of the token the order is long) and the same direction (the baseline of
-`ranking.py`, decision 0018). Per wallet and period: the USD-weighted mean of that difference, its
+same side price (the price of the token the order is long) and the same direction (decision
+0018). Per wallet and period: the USD-weighted mean of that difference, its
 market-cluster standard error, the shrunk value, the hit rate minus the hit rate expected at its
 prices, and the same sign-flip permutation test and Benjamini-Hochberg q-value as the unadjusted
-edge. `score-wallets-adjusted` writes wallet_scores_adjusted.parquet and
+edge. `score-wallets` runs it last; it writes wallet_scores_adjusted.parquet and
 eval/traders_adjusted_eval.json and reads order_markouts.parquet (and wallet_scores.parquet, for
 the unadjusted q-values the website shows). It changes no other file.
 
@@ -45,11 +45,11 @@ from scipy import stats as sps
 from undercurrent import config
 from undercurrent.wallets import scores, stats
 from undercurrent.wallets.periods import P2_START, PERIODS, period_start_end
-from undercurrent.wallets.ranking import PRICE_EDGES, connect
 from undercurrent.wallets.stages import ELIGIBLE_M, ELIGIBLE_N
 
+PRICE_EDGES = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99)
 OUT_PERIODS = ("p1", "p2", "election_2024", "recent_2026")
-MAIN = "ranking"  # the price buckets of ranking.py
+MAIN = "ranking"  # the name of PRICE_EDGES in the eval file
 BUCKETS: dict[str, np.ndarray] = {
     MAIN: np.array(PRICE_EDGES),
     **{f"{c}c": np.arange(1, round(100 / c)) * (c / 100) for c in (1, 2, 5)},
@@ -59,6 +59,17 @@ FDR = 0.1
 ABOUT_ZERO = 0.02  # log-odds: a wallet's own average result this close to 0 is "no move"
 PRICE_BANDS = (("below 30c", 0.0, 0.3), ("30c to 70c", 0.3, 0.7), ("above 70c", 0.7, 1.01))
 PERMS = (2000, 100_000, 2_000_000)
+
+
+def connect(spill: Path, memory: str = "1200MB", threads: int = 4) -> duckdb.DuckDBPyConnection:
+    con = duckdb.connect()
+    con.execute(f"SET memory_limit = '{memory}'")
+    con.execute(f"SET threads = {threads}")
+    spill.mkdir(parents=True, exist_ok=True)
+    con.execute(f"SET temp_directory = '{spill}'")
+    con.execute("SET max_temp_directory_size = '20GB'")
+    con.execute("SET preserve_insertion_order = false")
+    return con
 
 
 @dataclass
@@ -452,7 +463,7 @@ def score_wallets_adjusted(out_dir: Path | None = None, checks: bool = True,
                            perms: tuple[int, int, int] = PERMS, log=print) -> dict:
     """Score every period, compare with the unadjusted edge, and write the two files to
     `out_dir` (default: the derived folder). `checks=False` skips calibration and sensitivity."""
-    om = config.order_markouts_path()
+    om = config.table_path("order_markouts")
     if not om.exists():
         raise SystemExit(f"{om} is missing; run score-wallets first")
     out_dir = out_dir or config.derived_dir()
@@ -470,7 +481,7 @@ def score_wallets_adjusted(out_dir: Path | None = None, checks: bool = True,
         od = load_orders(con, om, *_bounds(period))
         main = score(od, edges, seed, eligible=eligible, perms=perms)
         f = main.f
-        stored = stored_unadjusted(config.wallet_scores_path(), period, od.wallets)
+        stored = stored_unadjusted(config.table_path("wallet_scores"), period, od.wallets)
         source = "wallet_scores.parquet"
         if stored is None:
             unadj = score(od, None, seed, eligible=eligible, perms=perms)

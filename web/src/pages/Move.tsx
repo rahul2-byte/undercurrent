@@ -1,32 +1,16 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import type { MoveDetail } from "../api";
+import type { MoveDetail, MoveExplanation } from "../api";
 import Address from "../components/Address";
 import { Calm } from "../components/Boat";
-import Explain from "../components/Explain";
-import type { MoveExplanation } from "../components/ExplainTypes";
-import { Meter } from "../components/Inline";
+import Explain, { Timeline } from "../components/Explain";
 import Loading from "../components/Loading";
-import { KindBadge } from "../components/MoveBits";
-import MoveChart from "../components/MoveChart";
+import { Meter, KindBadge } from "../components/Marks";
 import { PageHead, SectionHead, TableWrap } from "../components/Page";
 import Term from "../components/Term";
-import Timeline from "../components/Timeline";
+import { MoveChart } from "../components/TimeCharts";
 import UnusualTable from "../components/UnusualTable";
-import {
-  fmtCents,
-  fmtCount,
-  fmtDate,
-  fmtKept,
-  fmtMinutes,
-  fmtPct0,
-  fmtPp,
-  fmtSigned,
-  fmtUsd,
-  fmtUsdExact,
-  fmtUtc,
-} from "../format";
-import "../market.css";
+import { fmtCents, fmtCount, fmtDate, fmtKept, fmtMinutes, fmtPct0, fmtPp, fmtSigned, fmtUsd, fmtUsdExact, fmtUtc } from "../format";
 import { useApi } from "../useApi";
 
 // One detected move, told in order: what the price did (with its measurements beside it), what the

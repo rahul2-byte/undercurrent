@@ -1,9 +1,8 @@
 import { DotIntervalChart, Figure, StepLines } from "./charts";
 import { fci, fdate, fpct, fpp, frate, fint, num, pair, at, str } from "./evalutil";
-import type { Finding } from "./findings";
+import type { Finding, Json } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
 import Term from "../Term";
-import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
 function perDay(d: Json | null, path: string, daysPath: string): number | null {

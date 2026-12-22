@@ -1,23 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import type { BarsResponse, MarketDetail, MarketMoves, MarketUnusual, Trade, TradesResponse } from "../api";
+import type { BarsResponse, MarketDetail, MarketMoves, MarketUnusual, Trade, TradesResponse, MarketWash } from "../api";
 import Address from "../components/Address";
 import { Calm } from "../components/Boat";
 import ForecastStrip from "../components/ForecastStrip";
-import { Meter } from "../components/Inline";
 import Loading from "../components/Loading";
 import MarketPicture from "../components/MarketPicture";
-import { Arrow, KIND_WORDS } from "../components/MoveBits";
+import { Meter, Arrow, KIND_WORDS } from "../components/Marks";
 import MoveTable from "../components/MoveTable";
 import { PageHead, SectionHead, TableWrap } from "../components/Page";
-import PriceChart from "../components/PriceChart";
 import Stat from "../components/Stat";
 import Term from "../components/Term";
+import { PriceChart } from "../components/TimeCharts";
 import UnusualTable from "../components/UnusualTable";
-import { fmtShare } from "../components/WashBits";
-import type { MarketWash } from "../components/WashTypes";
-import { fmtCents, fmtCount, fmtDate, fmtStatus, fmtUsd, fmtUsdExact, fmtUtc, WINDOW_LABELS } from "../format";
-import "../market.css";
+import { fmtCents, fmtCount, fmtDate, fmtStatus, fmtUsd, fmtUsdExact, fmtUtc, WINDOW_LABELS, fmtWashShare } from "../format";
 import { useApi } from "../useApi";
 
 const TRADES_PAGE = 100;
@@ -248,7 +244,7 @@ function FlaggedWash({ wash }: { wash: MarketWash }) {
         <span>
           <Term k="wash">Wash-like</Term> volume
         </span>
-        <b>{w === 0 ? "0%" : fmtShare(share)}</b>
+        <b>{w === 0 ? "0%" : fmtWashShare(share)}</b>
       </div>
       {w === 0 ? (
         <p>No trades here fit a wash-like pattern.</p>
@@ -282,7 +278,7 @@ function WashSection({ wash }: { wash: MarketWash | null }) {
     <div id="wash">
       <SectionHead title="Wash-like volume" note={<>Trades that change nobody's position. <Link to="/wash">How this is found</Link>.</>} />
       <div className="stats">
-        <Stat label="Wash-like share" value={fmtShare(wash.wash_share ?? 0)} note={<Meter share={wash.wash_share ?? 0} wash width={140} />} />
+        <Stat label="Wash-like share" value={fmtWashShare(wash.wash_share ?? 0)} note={<Meter share={wash.wash_share ?? 0} wash width={140} />} />
         <Stat label="Reported" value={fmtUsd(wash.reported_usd ?? 0)} />
         <Stat label="Wash-like" value={fmtUsd(w)} />
         <Stat label="What is left" value={fmtUsd(wash.adjusted_usd ?? 0)} />
@@ -314,7 +310,7 @@ function WashSection({ wash }: { wash: MarketWash | null }) {
                   <td className="num">{fmtCount(p.n_matches)}</td>
                   <td className="num">{p.median_lag_s.toFixed(0)} s</td>
                   <td className="num">{p.cancellation.toFixed(2)}</td>
-                  <td className="num">{fmtShare(p.share)}</td>
+                  <td className="num">{fmtWashShare(p.share)}</td>
                 </tr>
               ))}
             </tbody>

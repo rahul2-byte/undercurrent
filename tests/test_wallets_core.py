@@ -6,7 +6,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from undercurrent.trades.core import yes_direction
 from undercurrent.wallets import evaluate, markouts, stats
 
 
@@ -26,11 +25,8 @@ def run(direction, ts=1000, block=10, price=0.50, end=10**9, tr=TR):
         np.array([price]), np.array([end]), tr["k"], tr["ts"], tr["block_number"], tr["price"])
 
 
-@pytest.mark.parametrize("taker_direction,side,expected", [
-    ("BUY", "token1", 1), ("SELL", "token1", -1), ("BUY", "token2", -1), ("SELL", "token2", 1)])
-def test_yes_direction_mapping_and_markout_sign(taker_direction, side, expected):
-    d = yes_direction(taker_direction, side)
-    assert d == expected
+@pytest.mark.parametrize("d", [1, -1])
+def test_markout_sign(d):
     mo, _ = run(d)
     # price at 1 h (3600 s after t=1000 -> 4600): the last trade at or before is .60 (t=1600)
     assert mo["1h"][0] == pytest.approx(d * (L(0.60) - L(0.50)))
@@ -91,28 +87,20 @@ def test_resolution_return_all_four_cases():
     assert markouts.resolution_return(np.array([1]), np.array([0.0]), np.array([1.0]))[0] == 99.0
 
 
-def test_cluster_robust_t_toy_case():
+def test_cluster_standard_error_toy_case():
     # two markets: A has orders (w=1, x=1), (w=1, x=3); B has (w=2, x=-1). theta = (1+3-2)/4 = .5
-    theta, se, t = stats.weighted_mean_and_cluster_se(
-        np.array([1.0, 3.0, -1.0]), np.array([1.0, 1.0, 2.0]), np.array(["A", "A", "B"]))
-    assert theta == pytest.approx(0.5)
     # u_A = 1*(1-.5) + 1*(3-.5) = 3 ; u_B = 2*(-1-.5) = -3 ; G/(G-1) = 2
-    assert se == pytest.approx(np.sqrt(2 * (9 + 9)) / 4)
-    assert t == pytest.approx(0.5 / se)
-    # one cluster: undefined
-    assert np.isnan(stats.weighted_mean_and_cluster_se(
-        np.array([1.0, 2.0]), np.array([1.0, 1.0]), np.array(["A", "A"]))[1])
-    # the SQL-stage formula gives the same standard error
     got = stats.se_from_cluster_sums(np.array([18.0]), np.array([4.0]), np.array([2]))
-    assert got[0] == pytest.approx(se)
+    assert got[0] == pytest.approx(np.sqrt(2 * (9 + 9)) / 4)
 
 
 def test_cluster_se_larger_than_naive_when_markets_are_correlated():
     rng = np.random.default_rng(0)
     cl = np.repeat(np.arange(20), 10)
     x = rng.normal(size=20)[cl] + 0.1 * rng.normal(size=200)  # almost all variance is per market
-    _, se, _ = stats.weighted_mean_and_cluster_se(x, np.ones(200), cl)
-    assert se > 2 * x.std() / np.sqrt(200)
+    u = np.bincount(cl, weights=x - x.mean())
+    se = stats.se_from_cluster_sums(np.array([(u ** 2).sum()]), np.array([200.0]), np.array([20]))
+    assert se[0] > 2 * x.std() / np.sqrt(200)
 
 
 def test_conservative_se_floors_only_few_cluster_wallets():

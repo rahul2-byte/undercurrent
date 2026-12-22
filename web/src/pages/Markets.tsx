@@ -1,13 +1,68 @@
+// The list of markets (/markets), with search, filters and its table.
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
-import type { MarketPage } from "../api";
+import { Link, useSearchParams } from "react-router";
+import type { MarketSummary, MarketPage } from "../api";
 import { Calm } from "../components/Boat";
 import Loading from "../components/Loading";
-import MarketTable from "../components/MarketTable";
-import { PageHead, Pager } from "../components/Page";
+import { Meter } from "../components/Marks";
+import { TableWrap, PageHead, Pager } from "../components/Page";
 import Term from "../components/Term";
-import "../market.css";
+import { fmtCents, fmtCount, fmtStatus, fmtUsd } from "../format";
 import { useApi } from "../useApi";
+
+// The list of markets. The bar is the last YES price on a 0-100¢ scale, so likely and unlikely
+// questions can be told apart down the column. There is no picture per row: each one would need its
+// own request. On a phone each row becomes a short stack (data.css).
+function MarketTable({ items }: { items: MarketSummary[] }) {
+  return (
+    <TableWrap label="Markets">
+      <table className="market-table">
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th className="num">Volume</th>
+            <th className="num">Trades</th>
+            <th className="num">Wallets</th>
+            <th className="num">
+              Last <Term k="yes">price of Yes</Term>
+            </th>
+            <th>Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((m) => (
+            <tr key={m.id}>
+              <td className="wide mk-name">
+                <Link to={`/markets/${m.id}`}>{m.question}</Link>
+                {m.event_title && m.event_title !== m.question && <span className="sub">{m.event_title}</span>}
+              </td>
+              <td className="num mk-volume">{fmtUsd(m.usd_volume)}</td>
+              <td className="num mk-trades" data-label="trades">
+                {fmtCount(m.n_trades)}
+              </td>
+              <td className="num mk-wallets" data-label="wallets">
+                {fmtCount(m.n_unique_wallets)}
+              </td>
+              <td className="num mk-price">
+                {fmtCents(m.last_yes_price)}
+                <Meter share={m.last_yes_price} width={56} />
+              </td>
+              <td className="nowrap mk-outcome">
+                {m.winner ? (
+                  <>
+                    Resolved <b className={m.winner === "Yes" ? "yes" : m.winner === "No" ? "no" : ""}>{m.winner}</b>
+                  </>
+                ) : (
+                  fmtStatus(m)
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableWrap>
+  );
+}
 
 const PAGE = 50;
 
@@ -43,7 +98,7 @@ export default function MarketsPage() {
   const query = new URLSearchParams({ sort, limit: String(PAGE), offset: String(page * PAGE) });
   if (q) query.set("q", q);
   if (window) query.set("window", window);
-  const { data, error, loading } = useApi<MarketPage>(`/api/markets?${query}`, true);
+  const { data, error, loading } = useApi<MarketPage>(`/api/markets?${query}`, { keepPrevious: true });
   const pager = data && { page, total: data.total, offset: data.offset, count: data.items.length, onPage: (p: number) => update({ page: String(p) }) };
 
   return (

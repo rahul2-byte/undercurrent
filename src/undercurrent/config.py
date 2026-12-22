@@ -62,145 +62,30 @@ def derived_dir() -> Path:
     return data_dir() / "derived"
 
 
-def moves_path() -> Path:
-    return derived_dir() / "moves.parquet"
+def eval_path(name: str) -> Path:
+    """The numbers of one method: derived/eval/<name>.json, read by the Results page."""
+    return derived_dir() / "eval" / f"{name}.json"
 
 
-def baseline_moves_path() -> Path:
-    return derived_dir() / "eval" / "baseline_moves.parquet"
-
-
-def moves_eval_path() -> Path:
-    return derived_dir() / "eval" / "moves_eval.json"
-
-
-def trade_scores_path() -> Path:
-    return derived_dir() / "trade_scores.parquet"
-
-
-def trade_eval_path() -> Path:
-    return derived_dir() / "eval" / "trade_anomaly_eval.json"
+def table_path(name: str) -> Path:
+    """One output table: derived/<name>.parquet. It may not exist yet."""
+    return derived_dir() / f"{name}.parquet"
 
 
 def models_dir() -> Path:
     return derived_dir() / "models"
 
 
-def wash_path(name: str) -> Path:
-    """Wash-trading outputs: wash_pairs, wash_clusters, wash_edges, wallet_links,
-    market_wash and wallet_wash parquet files in the derived folder."""
-    return derived_dir() / f"{name}.parquet"
-
-
-def wash_eval_path() -> Path:
-    return derived_dir() / "eval" / "wash_eval.json"
-
-
-def order_markouts_path() -> Path:
-    return derived_dir() / "order_markouts.parquet"
-
-
-def wallet_scores_path() -> Path:
-    return derived_dir() / "wallet_scores.parquet"
-
-
-def traders_eval_path() -> Path:
-    return derived_dir() / "eval" / "traders_eval.json"
-
-
-def wallet_scores_adjusted_path() -> Path:
-    """The price-adjusted wallet scores (`score-wallets-adjusted`); may not exist."""
-    return derived_dir() / "wallet_scores_adjusted.parquet"
-
-
-def traders_adjusted_eval_path() -> Path:
-    return derived_dir() / "eval" / "traders_adjusted_eval.json"
-
-
-def trader_ranking_eval_path() -> Path:
-    """The ranking comparison of decision 0018, {"dev": ..., "unseen": ...}."""
-    return derived_dir() / "eval" / "trader_ranking_eval.json"
-
-
-def wallet_wash_path() -> Path:
-    """Written by the wash-trading piece; may not exist."""
-    return derived_dir() / "wallet_wash.parquet"
-
-
-def live_eval_path() -> Path:
-    return derived_dir() / "eval" / "live_eval.json"
-
-
-def unseen_eval_path() -> Path:
-    """Results of the locked recipes on the unseen window (decision 0016)."""
-    return derived_dir() / "eval" / "unseen_eval.json"
-
-
-def move_forecast_path() -> Path:
-    """"Is a move coming?" probabilities on later orders, for the market page."""
-    return derived_dir() / "move_forecast.parquet"
-
-
-def move_forecast_eval_path() -> Path:
-    return derived_dir() / "eval" / "move_forecast_eval.json"
-
-
-# --- Move explainer -------------------------------------------------------------
-# Universe: every `information` move plus the largest `reverted` moves, up to this many.
-EXPLAIN_MAX_REVERTED = 1500
-
-
 def explain_dir() -> Path:
-    """Evidence packs, rule-based explanations and LLM outputs (derived data)."""
+    """Evidence packs and rule-based explanations."""
     return derived_dir() / "explain"
 
 
-def news_cache_dir() -> Path:
-    """One JSON file per GDELT request, keyed by query + window (see news/gdelt.py)."""
-    return derived_dir() / "news_cache"
-
-
 def gkg_dir() -> Path:
-    """Title index built from GDELT's raw 15-minute GKG files: one parquet and one manifest per
-    day (see news/gkg.py)."""
+    """Title index built from GDELT's raw 15-minute files (news/gkg.py)."""
     return derived_dir() / "news" / "gkg"
 
 
-def news_matches_path() -> Path:
-    """Per-move articles found in the title index (see news/match.py)."""
-    return derived_dir() / "news" / "gkg_matches.parquet"
-
-
-def explainer_eval_path() -> Path:
-    return derived_dir() / "eval" / "explainer_eval.json"
-
-
-# --- Live layer -----------------------------------------------------------------
-
-
 def live_dir() -> Path:
-    """Everything the live layer writes, apart from the warehouse (docs/decisions/0011)."""
+    """Everything the live layer writes, one folder per run."""
     return data_dir() / "live"
-
-
-def premove_scores_path() -> Path:
-    """The rebuilt model's score for every order after its training data (`score-premove`)."""
-    return derived_dir() / "premove_scores.parquet"
-
-
-def live_forecast_eval_path() -> Path:
-    """How the live forecast does on later orders, written by `fit-live-forecast`."""
-    return derived_dir() / "eval" / "live_forecast_eval.json"
-
-
-def premove_eval_path() -> Path:
-    return derived_dir() / "eval" / "premove_eval.json"
-
-
-def block_times_eval_path() -> Path:
-    """How wrong the source's times were, and are after `fix-block-times`."""
-    return derived_dir() / "eval" / "block_times.json"
-
-
-def chain_eval_path() -> Path:
-    return derived_dir() / "eval" / "chain_eval.json"

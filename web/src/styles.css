@@ -2,7 +2,6 @@
    three flat layers (--w1 sky, --w2 water, --w3 ground). Amber (--a1..3) always means wash-like or
    look-alike. Green, brown and red only colour short answers such as Yes, A little and No. The code
    for chart marks is in components/eval/charts.tsx. Colours exist only as the variables below. */
-
 :root {
   --bg: #ffffff;
   --panel: #f5f7fa;
@@ -83,13 +82,13 @@
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 .75l4 4 4-4' fill='none' stroke='%23b6c2d4' stroke-width='1.5'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
-
 * {
   box-sizing: border-box;
 }
 html {
   background: var(--bg);
   scroll-padding-top: 68px;
+  scrollbar-color: var(--border-strong) transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -103,14 +102,10 @@ body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
-html {
-  scrollbar-color: var(--border-strong) transparent;
-}
 ::selection {
   background: var(--w2);
   color: var(--text);
 }
-
 a {
   color: inherit;
   text-decoration: underline;
@@ -126,7 +121,6 @@ a:hover {
   outline-offset: 2px;
   border-radius: 4px;
 }
-
 .mono {
   font-family: var(--mono);
   font-size: 0.9em;
@@ -161,9 +155,7 @@ code {
 .skip:focus {
   top: var(--s1);
 }
-
 /* Shell -------------------------------------------------------------------- */
-
 /* Two rows; when the page scrolls, only the row of tabs stays. */
 .topbar {
   position: sticky;
@@ -171,6 +163,13 @@ code {
   z-index: 10;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
+}
+/* The live half is one page: no tab row, so nothing stays at the top. */
+.topbar.solo {
+  position: static;
+}
+html:has(.topbar.solo) {
+  scroll-padding-top: 0;
 }
 .topbar-main,
 .tabs-row,
@@ -248,16 +247,6 @@ main,
   background: var(--blue);
   color: var(--on-blue);
 }
-.tabs-row a {
-  color: var(--text);
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color 120ms var(--ease);
-}
-.tabs-row a:hover {
-  color: var(--blue);
-}
 .tabs-row {
   display: flex;
   gap: 28px;
@@ -269,7 +258,14 @@ main,
   display: flex;
   align-items: center;
   color: var(--text-2);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 120ms var(--ease);
   box-shadow: inset 0 0 0 var(--text);
+}
+.tabs-row a:hover {
+  color: var(--blue);
 }
 .tabs-row a.active {
   color: var(--text);
@@ -297,7 +293,6 @@ main {
 main:focus {
   outline: 0;
 }
-
 /* Every page ends at the water line, with the small print under it */
 .footer {
   overflow: hidden;
@@ -328,7 +323,6 @@ main:focus {
   max-width: 64ch;
   text-wrap: pretty;
 }
-
 /* Paper pieces shared by the pictures (components/Boat.tsx, MarketPicture.tsx) */
 .w1 {
   fill: var(--w1);
@@ -385,7 +379,6 @@ main:focus {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-
 /* Cards, answers and links that lead somewhere */
 .card {
   border: 1px solid var(--border);
@@ -456,9 +449,7 @@ b.no {
   border-color: var(--blue-press);
   background: var(--blue-press);
 }
-
 /* Type --------------------------------------------------------------------- */
-
 h1 {
   font-size: 36px;
   font-weight: 600;
@@ -547,13 +538,6 @@ h3 {
   padding-right: max(0px, 100% - 90ch); /* own line, readable measure */
   color: var(--muted);
 }
-.link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: var(--s2) 0 0;
-  font-weight: 500;
-}
 /* Something the reader must know before the data under it. `strong` is a result, plain is a remark. */
 .callout {
   max-width: 80ch;
@@ -583,7 +567,6 @@ h3 {
   font-size: 13px;
   max-width: 100ch;
 }
-
 /* A word with its meaning one click away (components/Term.tsx) */
 button.term {
   display: inline;
@@ -626,7 +609,6 @@ button.term:hover {
 .term-note > * + * {
   margin-top: 4px;
 }
-
 /* "How to read this" and other disclosures */
 details.howto,
 details.more-detail {
@@ -681,9 +663,7 @@ details[open] > summary::before {
 .key-list dd {
   margin: 0;
 }
-
 /* Key numbers -------------------------------------------------------------- */
-
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -723,9 +703,7 @@ details[open] > summary::before {
   margin: 0 0 var(--s3);
   text-wrap: pretty;
 }
-
 /* Tables ------------------------------------------------------------------- */
-
 .table-wrap {
   overflow-x: auto;
   position: relative;
@@ -769,13 +747,11 @@ td.wide {
   min-width: 220px;
   max-width: 460px;
 }
-td.wide a,
-td .row-link {
+td.wide a {
   font-weight: 500;
   text-decoration: none;
 }
-td.wide a:hover,
-td .row-link:hover {
+td.wide a:hover {
   text-decoration: underline;
 }
 tbody tr:hover {
@@ -814,8 +790,7 @@ table.narrow {
   font-weight: 600;
   color: var(--text);
 }
-
-/* Graphics inside cells (components/Inline.tsx) */
+/* Graphics inside cells (components/Marks.tsx) */
 .track {
   display: inline-block;
   vertical-align: middle;
@@ -835,17 +810,6 @@ table.narrow {
 }
 .track-to {
   fill: var(--blue);
-}
-.track.up .track-span,
-.track.down .track-span {
-  stroke: var(--w2);
-  stroke-width: 7;
-}
-.track.down .track-span {
-  stroke: var(--faint);
-}
-.track.down .track-to {
-  fill: var(--text-2);
 }
 .meter {
   display: inline-block;
@@ -867,18 +831,13 @@ table.narrow {
 td .meter {
   margin-left: 10px;
 }
-
 /* Controls ----------------------------------------------------------------- */
-
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s1);
   margin: var(--s3) 0 var(--s2);
-}
-.spacer {
-  flex: 1;
 }
 .pager {
   display: flex;
@@ -979,7 +938,6 @@ button:disabled {
   margin: 0;
   accent-color: var(--blue);
 }
-
 .toggle {
   display: inline-flex;
   flex-wrap: wrap;
@@ -994,14 +952,6 @@ button:disabled {
   border-color: var(--text);
   color: var(--bg);
 }
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s2);
-  margin: var(--s3) 0 0;
-}
-
 /* Wallet addresses: plain mono text; the copy button appears on hover or focus of the row */
 .addr-wrap {
   display: inline-flex;
@@ -1045,9 +995,7 @@ tr:hover .addr-copy,
     opacity: 1;
   }
 }
-
 /* States ------------------------------------------------------------------- */
-
 .state {
   color: var(--muted);
   padding: var(--s2) 0;
@@ -1085,9 +1033,7 @@ tr:hover .addr-copy,
 .more {
   margin: var(--s2) 0 0;
 }
-
 /* Tags ---------------------------------------------------------------------- */
-
 .arrow {
   fill: currentColor;
   vertical-align: -1px;
@@ -1153,9 +1099,7 @@ td.reason-cell {
   min-width: 200px;
   max-width: 340px;
 }
-
 /* Time charts --------------------------------------------------------------- */
-
 .chart {
   height: 440px;
 }
@@ -1186,7 +1130,6 @@ td.reason-cell {
 .end-line span {
   top: 24px;
 }
-
 /* The chart library lays itself out in a table, which must not pick up the site's table rules
    (cell borders, the hover band), or a line appears between the water and the ground. */
 .chart tr,
@@ -1197,9 +1140,7 @@ td.reason-cell {
   border: 0;
   box-shadow: none;
 }
-
 /* Figures (components/eval/charts.tsx) -------------------------------------- */
-
 .fig {
   margin: 0;
   min-width: 0;
@@ -1324,18 +1265,14 @@ td.reason-cell {
 .mk.wash {
   background: var(--a3);
 }
-
 /* Traders ------------------------------------------------------------------- */
-
 .edge-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--s3);
   margin: var(--s3) 0;
 }
-
 /* Network ------------------------------------------------------------------- */
-
 .graph-wrap svg {
   display: block;
   width: 100%;
@@ -1375,9 +1312,7 @@ a:has(.graph-label) {
 .graph-edge.on {
   stroke: var(--blue);
 }
-
 /* Small screens ------------------------------------------------------------- */
-
 @media (max-width: 1000px) {
   .page-head.with-side {
     grid-template-columns: minmax(0, 1fr);
@@ -1461,7 +1396,6 @@ a:has(.graph-label) {
     margin-bottom: 10px;
   }
 }
-
 @media print {
   .topbar,
   .footer,
@@ -1469,7 +1403,6 @@ a:has(.graph-label) {
     display: none;
   }
 }
-
 .fold {
   border: 0;
   margin-left: 8px;

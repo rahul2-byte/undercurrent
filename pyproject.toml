@@ -6,7 +6,6 @@ requires-python = ">=3.12"
 license = "MIT"
 readme = "README.md"
 dependencies = [
-    "anthropic>=2.22",
     "duckdb>=2.0.1",
     "fastapi>=0.168.1",
     "joblib>=1.6",
@@ -49,7 +48,6 @@ notebook = [
     "catboost>=1.2.10",
     "jupyterlab>=4.7.0",
     "lightgbm>=4.7.0",
-    "matplotlib>=3.11.2",
     "pandas>=3.1.2",
     "plotly>=7.2.0",
     "xgboost-cpu>=3.4.1",

@@ -1,15 +1,13 @@
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
+import type { ClusterDetail } from "../api";
 import Address from "../components/Address";
 import Loading from "../components/Loading";
 import NetworkGraph, { type GraphEdge, type GraphNode } from "../components/NetworkGraph";
 import { PageHead, SectionHead, TableWrap } from "../components/Page";
 import Term from "../components/Term";
-import { fmtShare } from "../components/WashBits";
-import type { ClusterDetail } from "../components/WashTypes";
-import { fmtCount, fmtUsd } from "../format";
+import { fmtCount, fmtUsd, fmtWashShare } from "../format";
 import { useApi } from "../useApi";
-import "../data.css";
 
 // One wash-like cluster (`c-...`, from flagged pairs and rings that share wallets) or one linked
 // group (`l-...`, from co-trading). The facts about the group stand beside a graph of its wallets and
@@ -26,9 +24,9 @@ export default function WashClusterPage() {
       size: linked ? m.n_markets : m.volume,
       hot: m.wash_share !== null && m.wash_share >= 0.1,
       lines: linked
-        ? [`${m.n_markets} markets`, m.wash_share !== null ? `wash-like share ${fmtShare(m.wash_share)}` : "no wash-like volume"]
+        ? [`${m.n_markets} markets`, m.wash_share !== null ? `wash-like share ${fmtWashShare(m.wash_share)}` : "no wash-like volume"]
         : [`volume ${fmtUsd(m.volume)}`, `net tokens ${m.net_tokens.toFixed(0)} of ${m.gross_tokens.toFixed(0)} gross`,
-           `${m.n_markets} markets`, m.wash_share !== null ? `wallet wash-like share ${fmtShare(m.wash_share)}` : ""].filter(Boolean),
+           `${m.n_markets} markets`, m.wash_share !== null ? `wallet wash-like share ${fmtWashShare(m.wash_share)}` : ""].filter(Boolean),
     }));
     const edges: GraphEdge[] = data.edges.map((e) => ({
       a: e.wallet_a,
@@ -122,7 +120,7 @@ export default function WashClusterPage() {
               {!linked && <td className="num" data-label="Gross tokens">{fmtCount(Math.round(m.gross_tokens))}</td>}
               {!linked && <td className="num" data-label="Net / gross">{m.net_share === null ? "n/a" : m.net_share.toFixed(2)}</td>}
               {!linked && <td className="num" data-label="Markets">{fmtCount(m.n_markets)}</td>}
-              <td className="num" data-label="Wash-like share">{m.wash_share === null ? "n/a" : fmtShare(m.wash_share)}</td>
+              <td className="num" data-label="Wash-like share">{m.wash_share === null ? "n/a" : fmtWashShare(m.wash_share)}</td>
             </tr>
           ))}
         </tbody>

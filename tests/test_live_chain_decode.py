@@ -86,11 +86,15 @@ def test_v3_token_splits_into_condition_and_outcome():
     assert decode.v3_condition(int(CONDITION, 16) + 2) is None
 
 
+def ctf_tokens(condition, collateral):
+    return [(t, side) for t, _, side, _ in decode.ctf_tokens_many([condition], [collateral])]
+
+
 def test_ctf_token_id_matches_the_dataset():
     # A V2 market of the dataset (public market identifiers).
     condition = "0xc7334a00bbf453be823706e28ab00fcc192b802db9fa52d0c6d8ecdec8050508"
     token1 = "83995628073183026212854538661247651184222172648534446854275400755998229265972"
-    found = [decode.ctf_tokens(condition, c)[0][0]
+    found = [ctf_tokens(condition, c)[0][0]
              for c in (decode.USDCE, decode.NEGRISK_WRAPPED)]
     assert token1 in found
 

@@ -1,14 +1,14 @@
 import { Link } from "react-router";
 import type { Move, MoveRow } from "../api";
-import { fmtCents, fmtCount, fmtDate, fmtKept, fmtPp, fmtUsd, fmtUtc } from "../format";
-import { KindBadge, Rail } from "./MoveBits";
+import { KindBadge, Rail } from "./Marks";
 import { TableWrap } from "./Page";
 import Term from "./Term";
+import { fmtCents, fmtCount, fmtDate, fmtKept, fmtPp, fmtUsd, fmtUtc } from "../format";
 
 // Table of moves. The change is drawn on a fixed 0-100¢ line, so sizes and levels can be compared
 // down the column; the market name and the change lead, the measurements stay quiet. On a market
 // page the market column is left out, and on a list of one kind so is the kind. On a phone each row
-// becomes a short stack (market.css).
+// becomes a short stack (data.css).
 export default function MoveTable({ items, showMarket = false, showKind = true }: { items: (Move | MoveRow)[]; showMarket?: boolean; showKind?: boolean }) {
   return (
     <TableWrap label="Price moves">

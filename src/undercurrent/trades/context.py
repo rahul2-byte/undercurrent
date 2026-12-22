@@ -238,7 +238,7 @@ def _job(args: tuple) -> str:
         JOIN trades_by_market t ON t.market_id = s.market_id
              AND t.block_number = s.block AND t.log_index = s.first_log
         ORDER BY s.market_id, s.ts""").df()
-    moves = con.execute(f"""SELECT market_id, "window", end_ts FROM '{config.moves_path()}'
+    moves = con.execute(f"""SELECT market_id, "window", end_ts FROM '{config.table_path("moves")}'
                             WHERE market_id IN (SELECT id FROM mk)""").df()
     table = pd.concat([orders[["block", "first_log", "window", "direction"]],
                        bucket_context(con, orders, markets, moves)], axis=1)

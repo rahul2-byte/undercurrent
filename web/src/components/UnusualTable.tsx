@@ -1,12 +1,11 @@
-import Reasons from "./Reasons";
 import { Link } from "react-router";
 import type { PreMoveOrder, UnusualOrder, UnusualOrderRow } from "../api";
-import { fmtCents, fmtMinutes, fmtProb, fmtStamp, fmtTop, fmtUsdExact, SPLIT_LABELS } from "../format";
-import "../data.css";
 import Address from "./Address";
-import { Arrow } from "./MoveBits";
+import { Arrow } from "./Marks";
 import { TableWrap } from "./Page";
+import Reasons from "./Reasons";
 import Term from "./Term";
+import { fmtCents, fmtMinutes, fmtProb, fmtStamp, fmtTop, fmtUsdExact, SPLIT_LABELS } from "../format";
 
 type Row = UnusualOrder | UnusualOrderRow | PreMoveOrder;
 

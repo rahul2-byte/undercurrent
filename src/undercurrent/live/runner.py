@@ -17,7 +17,6 @@ Why this way (decision 0013):
 * Gaps the source knows about (late gaps, ranges only one node has confirmed) and its node
   errors are written to the status file: a delivered batch is never changed, so a gap has to
   be visible.
-* A sample of every scored order is kept (features and scores) for `check-drift`.
 
 The source is anything with `batches(start_block)`, a `stop` event, `client.head()`,
 `client.confirmed_head()`, `client.block_timestamp(n)`, a `confirmed` block number, optionally
@@ -64,16 +63,15 @@ RETENTION_DAYS = 30
 FULL_HISTORY_S = 5 * 86_400  # the move detector's trailing window
 LIVE_BLOCKS = 150  # this close to the head (about 4 minutes) is "live", further is catching up
 CHECKPOINT_EVERY_S = 900  # wall clock; a restart re-reads at most this much of the chain
-RECORD_EVERY = 10  # one scored order in ten is kept for the drift check
 FOLLOW_MAX_BLOCKS = 500  # asked of the source at once; it splits this by each node's limit
 ENGINE_BLOCKS = 5  # blocks per engine step, the same grid as the replay
 RANGES_KEPT = 20  # block ranges listed in the status file; the counts cover all
-BLOCKS_PER_S = 40 / 60  # Polygon's pace as measured by `chain-tail`, until measured here
+BLOCKS_PER_S = 40 / 60  # Polygon's pace as measured in December 2026, until measured here
 RUN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
-class RunnerError(RuntimeError):
-    """The run cannot start; the message says why."""
+class RunnerError(SystemExit):
+    """The run cannot start; the message says why (and is what the command prints)."""
 
 
 def run_dir(name: str) -> Path:
@@ -152,7 +150,7 @@ def replay_guard(name: str, **info) -> Iterator[None]:
             write_meta(directory, {**meta, "phase": phase, "phase_since_wall": time.time()})
 
 
-# --- what the engine is told, and what it keeps ------------------------------------------------
+# --- what the engine is told ------------------------------------------------
 
 
 class LiveProvider:
@@ -163,21 +161,6 @@ class LiveProvider:
 
     def lookup(self, ids: list[str]) -> dict[str, MarketMeta]:
         return {i: MarketMeta(*v) for i, v in self.resolver.lookup(ids).items()}
-
-
-class LiveEngine(Engine):
-    """The engine, keeping one scored order in `RECORD_EVERY` instead of all of them."""
-
-    def _record_orders(self, res: dict) -> None:
-        c = res["cols"]
-        keep = (c["block"] * 7919 + c["log_index"]) % RECORD_EVERY == 0
-        if not keep.any():
-            return
-        at = keep.nonzero()[0].tolist()
-        super()._record_orders({
-            "cols": {k: v[keep] for k, v in c.items()},
-            "markets": [res["markets"][i] for i in at], "taker": [res["taker"][i] for i in at],
-            "reasons": [res["reasons"][i] for i in at]})
 
 
 def warehouse_end() -> tuple[int, int]:
@@ -347,11 +330,8 @@ def _run(name, directory, quick, fresh, history_hours, retention_days, source_fa
                       or (not meta and (directory / "live.db").exists())):
         raise RunnerError(f"run '{name}' is a replay; use another --name, or --fresh to delete it")
     store = Store(name, min_free_gb=min_free_gb, retention_h=int(retention_days * 24))
-    record_dir = store.dir / "record"
     if fresh:
         store.reset()
-        for p in record_dir.glob("*.parquet"):
-            p.unlink()
         meta = {}
     engine: Engine | None = store.load_checkpoint()
     forecaster = Forecaster.load()
@@ -379,7 +359,7 @@ def _run(name, directory, quick, fresh, history_hours, retention_days, source_fa
                 model_id=meta.get("model_id") or model_id, error=None, eta_s=None,
                 starts=[*meta.get("starts", []), round(now)][-100:])
     write_meta(directory, meta)
-    scores = TraderScores(config.wallet_scores_path(), 2**40)
+    scores = TraderScores(config.table_path("wallet_scores"), 2**40)
     info = LiveProvider(source.resolver)
 
     phase, busy, fills0 = "stopped", False, 0
@@ -387,12 +367,11 @@ def _run(name, directory, quick, fresh, history_hours, retention_days, source_fa
         try:
             if engine is None:
                 store.reset()  # nothing durable to continue from: start at the same block again
-                engine = _build_engine(meta, store, models, info, scores, record_dir, log,
-                                       forecaster)
+                engine = _build_engine(meta, store, models, info, scores, log, forecaster)
                 engine.checkpoint()
             else:
                 engine.attach(store, models=models, info=info, scores=scores,
-                              record_dir=record_dir, forecaster=forecaster)
+                              forecaster=forecaster)
                 log(f"resuming after block {engine.last_block:,}")
             engine.lag = lambda to_ts: max(0.0, time.time() - offset - to_ts)
             fills0 = engine.counters["fills"]
@@ -439,7 +418,6 @@ def _run(name, directory, quick, fresh, history_hours, retention_days, source_fa
                         log(("\r\033[K" if tty else "") + line)
                     if now - last_saved >= checkpoint_every_s:
                         engine.checkpoint()
-                        _prune_record(record_dir, engine.clock, retention_days)
                         last_saved = now
                     if stop.is_set():
                         break
@@ -482,7 +460,7 @@ def _new_start(source, quick: bool, history_hours: float = 0) -> dict:
             "full_history_ts": start_ts + FULL_HISTORY_S if gap else None, "catchup_spans": []}
 
 
-def _build_engine(meta, store, models, info, scores, record_dir, log, forecaster) -> Engine:
+def _build_engine(meta, store, models, info, scores, log, forecaster) -> Engine:
     start_block, start_ts = meta["start_block"], meta["start_ts"]
     if meta["mode"] == "quick":
         log(f"quick start at block {start_block:,}: the warehouse ends "
@@ -491,7 +469,7 @@ def _build_engine(meta, store, models, info, scores, record_dir, log, forecaster
         log(f"catch-up from block {start_block:,} ({_utc(start_ts)}), where the warehouse ends")
     cfg = EngineConfig()
     # the threshold comes from the last scored week, which can end before the start
-    cfg.order_threshold = order_threshold(config.trade_scores_path(),
+    cfg.order_threshold = order_threshold(config.table_path("trade_scores"),
                                           min(start_ts, meta["data_end_ts"] + 1))
     release_memory()
     log(f"order alert threshold {cfg.order_threshold:.6f}")
@@ -500,9 +478,8 @@ def _build_engine(meta, store, models, info, scores, record_dir, log, forecaster
         warm = load_warm(build, path, start_block, start_ts, WarehouseProvider(build, "chain"),
                          cache_dir=None, log=log)
     release_memory()
-    engine = LiveEngine(warm, start_ts, store, models=models, info=info, scores=scores,
-                        config=cfg, record_dir=record_dir, first_block=start_block,
-                        forecaster=forecaster)
+    engine = Engine(warm, start_ts, store, models=models, info=info, scores=scores,
+                    config=cfg, first_block=start_block, forecaster=forecaster)
     engine.metadata = "chain"
     return engine
 
@@ -517,13 +494,6 @@ def _track_phase(meta: dict, phase: str, from_ts: int, to_ts: int, wall: float) 
         spans[-1][1] = to_ts
     if meta.get("phase") != phase:
         meta.update(phase=phase, phase_since_wall=wall)
-
-
-def _prune_record(record_dir: Path, now_ts: int, retention_days: float) -> None:
-    for p in record_dir.glob("orders-*.parquet"):
-        with contextlib.suppress(ValueError):
-            if int(p.stem.split("-")[1]) < now_ts - retention_days * 86_400:
-                p.unlink()
 
 
 def _utc(ts: int) -> str:

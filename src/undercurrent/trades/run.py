@@ -13,7 +13,6 @@ order is scored. Intermediate files live in data/derived/trade_work/ and are del
 
 from __future__ import annotations
 
-import json
 import multiprocessing as mp
 import os
 import shutil
@@ -228,9 +227,9 @@ def score_trades(
     prm = prm or MoveParams()
     splits = splits or Splits()
     workers = max(1, min(workers, MAX_WORKERS))
-    if not config.moves_path().exists():
+    if not config.table_path("moves").exists():
         raise RuntimeError(
-            f"{config.moves_path()} not found. Run `undercurrent detect-moves` first.")
+            f"{config.table_path("moves")} not found. Run `undercurrent detect-moves` first.")
     config.derived_dir().mkdir(parents=True, exist_ok=True)
     check_free_disk(config.derived_dir())
     work = config.derived_dir() / "trade_work"
@@ -251,7 +250,7 @@ def score_trades(
             # 1. wallet history and market features are independent: run them side by side
             ts0 = time.time()
             wtasks = [(b, n_buckets, str(work), spill, market_ids) for b in range(n_buckets)]
-            mtasks = [(k, c, str(work), spill, str(config.moves_path()), splits)
+            mtasks = [(k, c, str(work), spill, str(config.table_path("moves")), splits)
                       for k, c in enumerate(chunks)]
             mres, _ = _run_features(workers, mtasks, wtasks, log, t0)
             timings["features_s"] = time.time() - ts0
@@ -332,8 +331,8 @@ def score_trades(
                             [(k, str(work), str(models_path)) for k in range(len(chunks))],
                             log, "score", t0)
             timings["score_s"] = time.time() - ts0
-        n_written = write_scores(work, len(chunks), config.trade_scores_path())
-        log(f"wrote {n_written:,} scored orders to {config.trade_scores_path()}; "
+        n_written = write_scores(work, len(chunks), config.table_path("trade_scores"))
+        log(f"wrote {n_written:,} scored orders to {config.table_path("trade_scores")}; "
             f"elapsed {time.time() - t0:.0f} s")
         summary = {
             "pairs": len(pairs), "fills": sum(r["fills"] for r in mres), "orders": n_orders,
@@ -348,7 +347,8 @@ def score_trades(
             ts0 = time.time()
             ev = evaluate_run(work, len(chunks), models, splits, prm, summary, log=log)
             timings["eval_s"] = time.time() - ts0
-            summary["eval"] = {"path": str(config.trade_eval_path()), "seconds": ev["runtime"]}
+            summary["eval"] = {"path": str(config.eval_path("trade_anomaly_eval")),
+                               "seconds": ev["runtime"]}
         timings["total_s"] = time.time() - t0
         summary["timings_s"] = {k: round(v, 1) for k, v in timings.items()}
         summary["peak_rss_mb"] = round(max(mem.peak_mb, _peak_self()))
@@ -368,11 +368,3 @@ def _peak_self() -> float:
     except OSError:
         pass
     return 0.0
-
-
-def dump_json(path: Path, obj: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(obj, indent=2))
-    tmp.replace(path)
-

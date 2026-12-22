@@ -59,11 +59,6 @@ FEATURES_MARKET_ONLY = ["log_mins_prev", "vol_1h", "abs_chg_1h", "align_1h", "lo
                         "log_vol_24h", "side_price_logit"]
 
 
-def yes_direction(taker_direction: str, nonusdc_side: str) -> int:
-    """+1 when the taker order pushes the YES price up (buys YES or sells NO), else -1."""
-    return 1 if (taker_direction == "BUY") == (nonusdc_side == "token1") else -1
-
-
 # The same rule in SQL (used by the warehouse queries); a test checks both agree.
 SQL_YES_DIR = "CASE WHEN (taker_direction = 'BUY') = (nonusdc_side = 'token1') THEN 1 ELSE -1 END"
 

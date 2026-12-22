@@ -1,18 +1,7 @@
-import {
-  forceCenter,
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type SimulationLinkDatum,
-  type SimulationNodeDatum,
-} from "d3-force";
+import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { fmtCount, fmtUsd, shorten } from "../format";
-import "../data.css";
 
 export interface GraphNode {
   id: string;
@@ -34,7 +23,7 @@ interface SimNode extends SimulationNodeDatum {
 
 const W = 900;
 const H = 520;
-export const MAX_NODES = 200;
+const MAX_NODES = 200;
 
 // A force-directed picture of a cluster: nodes are wallets (area = volume), edges are the
 // volume between two wallets (width = mutual volume). The layout is computed once per data set

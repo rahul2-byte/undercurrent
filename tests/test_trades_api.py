@@ -39,7 +39,7 @@ ORDERS = [
 
 
 def write_scores(rows=ORDERS):
-    path = config.trade_scores_path()
+    path = config.table_path("trade_scores")
     path.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows, schema=SCORES_SCHEMA), path)
 
@@ -52,7 +52,7 @@ def scored_client(client):
 
 
 def test_everything_works_without_derived_files(client):
-    assert not config.trade_scores_path().exists()
+    assert not config.table_path("trade_scores").exists()
     page = client.get("/api/unusual-trades").json()
     assert page["total"] == 0 and page["items"] == []
     assert client.get("/api/markets/m1/unusual-trades").json() == {
@@ -112,7 +112,7 @@ def test_move_detail_lists_orders_before_the_start(scored_client):
 
 
 def test_eval_endpoint(scored_client):
-    path = config.trade_eval_path()
+    path = config.eval_path("trade_anomaly_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"test": {"orders": 5}}))
     assert scored_client.get("/api/eval/trade-anomaly").json()["test"]["orders"] == 5
@@ -121,7 +121,7 @@ def test_eval_endpoint(scored_client):
 def write_premove(rows):
     """The rebuilt model's file: the same rows with its probability, the old one kept."""
     schema = SCORES_SCHEMA.append(pa.field("prob_first", pa.float64()))
-    pq.write_table(pa.Table.from_pylist(rows, schema=schema), config.premove_scores_path())
+    pq.write_table(pa.Table.from_pylist(rows, schema=schema), config.table_path("premove_scores"))
 
 
 def test_premove_list_uses_the_rebuilt_model_when_it_exists(scored_client):
@@ -148,7 +148,7 @@ def test_premove_list_uses_the_rebuilt_model_when_it_exists(scored_client):
 
 def test_premove_eval_endpoint(client):
     assert client.get("/api/eval/premove").status_code == 404
-    path = config.premove_eval_path()
+    path = config.eval_path("premove_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"orders": 3}))
     assert client.get("/api/eval/premove").json() == {"orders": 3}

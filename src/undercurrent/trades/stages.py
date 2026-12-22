@@ -279,11 +279,6 @@ def market_chunk(args: tuple) -> dict:
 # Join with wallet history
 # ------------------------------------------------------------------------------------------
 
-WALLET_FEATURES = [
-    "log_age", "log_prior_orders", "log_prior_markets", "log_prior_usd", "wallet_mkt_share",
-    "is_fresh",
-]
-WALLET_RAW = ["prior_orders", "age_s"]
 
 
 def wallet_features(

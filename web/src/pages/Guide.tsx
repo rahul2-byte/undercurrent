@@ -10,8 +10,6 @@ import { PageHead } from "../components/Page";
 import Term from "../components/Term";
 import { GLOSSARY, type Entry } from "../glossary";
 import { useApi } from "../useApi";
-import "../board.css";
-import "../eval.css";
 
 // The project explained without assuming any background: what each detector does, why that method,
 // how something can be tested without answers, what the pictures and colours mean, and every

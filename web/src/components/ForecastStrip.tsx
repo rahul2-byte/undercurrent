@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Move } from "../api";
+import { KIND_WORDS } from "./Marks";
+import { TableWrap } from "./Page";
 import { fmtDayMonth, fmtUtc } from "../format";
 import { useApi } from "../useApi";
-import { KIND_WORDS } from "./MoveBits";
-import { TableWrap } from "./Page";
 
 // "Is a price move coming?" for one market: the chance the model gave at the time (the blue line),
 // and the arrows where a move then started. It has its own time axis, not the price chart's: the

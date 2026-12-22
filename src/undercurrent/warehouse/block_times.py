@@ -217,7 +217,7 @@ def fix(step: int = STEP, transport: Callable = None, log=print) -> dict:
               "other_windows_error": check(others, transport=transport) if others else None,
               "clock": clock([originals_dir() / p.name for p in files],
                              t["block"].to_numpy(), t["ts"].to_numpy())}
-    out = config.block_times_eval_path()
+    out = config.eval_path("block_times")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=1))
     return result

@@ -35,7 +35,6 @@ PERIOD_LABELS = {
 # A wallet counts as new to the data when its first fill is this long after its window opened
 # (a wallet active the day before the data starts would otherwise look "fresh").
 FRESH_AFTER_S = 3 * 86400
-DATA_START = min(a for a, _ in WINDOW_BOUNDS.values())
 
 
 def period_start_end(period: str) -> tuple[int, int]:

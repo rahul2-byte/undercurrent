@@ -1,19 +1,67 @@
+// The front page (/): the live predictions, their record and how they are checked.
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Calm } from "../components/Boat";
-import Score from "../components/board/Score";
+import type { Board, LiveRun, LogCheck, Thread } from "../api";
 import Surface from "../components/board/Surface";
 import ThreadView, { Marker } from "../components/board/ThreadView";
-import { clock, gist } from "../components/board/words";
-import { fmtDelay } from "../components/live/format";
+import { span, clock, gist } from "../components/board/words";
+import { Calm } from "../components/Boat";
 import Loading from "../components/Loading";
-import { fmtCount, fmtDayMonth } from "../format";
-import type { LiveRun, LiveStatus } from "../liveApi";
-import type { Board, LogCheck, Thread } from "../threadApi";
-import { useTitle } from "../title";
-import { useLive } from "../useLive";
-import "../eval.css";
-import "../board.css";
+import { useTitle } from "../components/Page";
+import { fmtCount, fmtPct0, fmtDelay, fmtDayMonth } from "../format";
+import { useApi } from "../useApi";
+
+// The record of this run. Hits and failures are counted by the same rule, next to what the same
+// number of randomly drawn markets did, so that the first number can be judged.
+
+function Row({ label, rate, of, tone }: { label: string; rate: number | null; of: number; tone: string }) {
+  return (
+    <div className={`score-row ${tone}`}>
+      <span className="score-label">{label}</span>
+      <span className="score-bar" aria-hidden="true">
+        <i style={{ transform: `scaleX(${rate ?? 0})` }} />
+      </span>
+      <b>{rate === null ? "n/a" : fmtPct0(rate)}</b>
+      <span className="score-of">of {fmtCount(of)}</span>
+    </div>
+  );
+}
+
+export function Score({ board }: { board: Board }) {
+  const r = board.record;
+  const judged = r.due_true + r.due_false;
+  const cells: [string, string][] = [
+    ["Time still running", fmtCount(r.open + r.true + r.false - judged)],
+    ["Moves we missed", fmtCount(r.missed)],
+    ["Typical warning", r.lead_median_s === null ? "n/a" : span(r.lead_median_s)],
+  ];
+  return (
+    <section className="card score" aria-label="Record of this run">
+      <h2>{judged ? "Predictions that came true" : "No prediction has run its 6 hours yet"}</h2>
+      {judged > 0 ? (
+        <>
+          <Row label="Our predictions" rate={r.precision} of={judged} tone="ours" />
+          <Row label="Random markets" rate={r.control_rate} of={r.control_true + r.control_false} tone="base" />
+          <p className="score-note">
+            For each prediction, another active market is drawn at random and judged the same way. Only predictions whose 6 hours are over are scored.
+          </p>
+        </>
+      ) : (
+        <p className="score-note">
+          The first score appears 6 hours and 50 minutes after the first prediction. Hits show up sooner than failures, so an earlier score would flatter the model.
+        </p>
+      )}
+      <dl>
+        {cells.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 // The front page: what the system says is about to happen, and what became of everything it said.
 // Top to bottom: the score, the picture of this minute, the threads, how it works.
@@ -37,14 +85,14 @@ const EMPTY: Record<Tab, string> = {
 };
 
 /** What is on screen: the chain as it happens, or past trades played again. */
-function Source({ b, s }: { b: Board; s: LiveStatus | null }) {
+function Source({ b }: { b: Board }) {
   if (b.last_ts === null) return null;
   const on = b.engine === "running";
   const at = `${fmtDayMonth(b.last_ts)}, ${clock(b.last_ts)} UTC`;
   let text: string;
   if (b.source === "replay") text = on ? `Replaying past trades, now at ${at}` : `Replay of past trades up to ${at}`;
   else if (!on) text = `Stopped at ${at}`;
-  else if (s?.phase === "live") text = `Live from the blockchain, ${fmtDelay(s.behind_s ?? 0)} behind the clock`;
+  else if (b.phase === "live") text = `Live from the blockchain, ${fmtDelay(b.behind_s ?? 0)} behind the clock`;
   else text = `Catching up on older blocks, now at ${at}`;
   return (
     <p className="board-source">
@@ -55,7 +103,7 @@ function Source({ b, s }: { b: Board; s: LiveStatus | null }) {
 }
 
 function Seal({ run }: { run: string }) {
-  const { data } = useLive<LogCheck>(`/api/live/verify?run=${encodeURIComponent(run)}`, 60_000);
+  const { data } = useApi<LogCheck>(`/api/live/verify?run=${encodeURIComponent(run)}`, { every: 60_000 });
   if (!data?.posts) return null;
   return data.broken_at === null ? (
     <p className="seal">
@@ -86,12 +134,11 @@ export default function BoardPage() {
   const mail = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false); // a phone shows ten threads until asked for more
   const q = wanted ? `?run=${encodeURIComponent(wanted)}` : "";
-  const board = useLive<Board>(`/api/live/board${q}`, 5000);
-  const status = useLive<LiveStatus>(`/api/live/status${q}`, 5000);
-  const runs = useLive<LiveRun[]>("/api/live/runs", 30_000);
+  const board = useApi<Board>(`/api/live/board${q}`, { every: 5000 });
+  const runs = useApi<LiveRun[]>("/api/live/runs", { every: 30_000 });
   const b = board.data;
   const run = b?.run ?? "";
-  const list = useLive<Thread[]>(run ? `/api/live/threads?run=${encodeURIComponent(run)}&limit=100&${TABS.find(([k]) => k === tab)![2]}` : null, 5000);
+  const list = useApi<Thread[]>(run ? `/api/live/threads?run=${encodeURIComponent(run)}&limit=100&${TABS.find(([k]) => k === tab)![2]}` : null, { every: 5000 });
   const threads = list.data ?? [];
   const id = picked ?? threads[0]?.id;
   const now = b?.last_ts ?? 0;
@@ -130,7 +177,7 @@ export default function BoardPage() {
     <>
       <div className="board-hero">
         <div>
-          <Source b={b} s={status.data} />
+          <Source b={b} />
           <h1>It says when a market is about to move, then checks itself</h1>
           <p>
             Undercurrent watches every Polymarket trade. When a sudden price move looks likely within 6 hours, it says so here and comes back with the result, right or
@@ -161,7 +208,7 @@ export default function BoardPage() {
             <div className="band-head">
               <div>
                 <h2 id="now">
-                  {fmtCount(b.pulse.length)} markets, {b.engine === "running" && b.source === "live" ? "right now" : `at ${clock(now)} UTC`}
+                  {fmtCount(b.pulse.length)} markets, {b.phase === "live" && b.engine === "running" ? "right now" : `at ${clock(now)} UTC`}
                 </h2>
                 <p>
                   Each dot traded in the last hour. The higher it sits, the likelier a sudden move; further right means more money. A market that reaches the surface

@@ -16,9 +16,9 @@ from conftest import _market, _trade, _write
 
 from undercurrent import config
 from undercurrent.live.engine import BlockOrderError, EngineConfig
-from undercurrent.live.engine_meta import UNKNOWN, MarketMeta, WarehouseProvider, meta_of
+from undercurrent.live.engine_meta import UNKNOWN, MarketMeta, WarehouseProvider
 from undercurrent.live.engine_moves import PAYLOAD_FIELDS, MoveTracker
-from undercurrent.live.engine_orders import group_orders
+from undercurrent.live.engine_orders import Scorer, group_orders
 from undercurrent.live.engine_run import run_replay
 from undercurrent.live.engine_state import FILL, Market, Wallets, wallet_id, window_of
 from undercurrent.live.engine_warm import open_warehouse
@@ -189,11 +189,20 @@ def test_wallet_history_is_strictly_earlier():
     assert w.order(7, 1, 1.0, 400) == (3, 16.0, 2, 11.0, 300)
 
 
-def test_order_features_equal_the_batch_pipeline(dataset, tmp_path):
-    replay("feat", fresh=True, record=True)
-    live = pa.concat_tables([pq.read_table(p) for p in sorted(
-        (config.live_dir() / "feat" / "record").glob("orders-*.parquet"))]).to_pylist()
-    moves_run._write_parquet([], moves_run.MOVE_COLUMNS, config.moves_path(), ["market_id"])
+def test_order_features_equal_the_batch_pipeline(dataset, tmp_path, monkeypatch):
+    live, score = [], Scorer.score
+
+    def keep(self, markets):
+        res = score(self, markets)
+        if res is not None:
+            cols = {**res["cols"], "market_id": [m.mid for m in res["markets"]]}
+            live.extend(dict(zip(cols, row, strict=True)) for row in zip(*cols.values(),
+                                                                         strict=True))
+        return res
+
+    monkeypatch.setattr(Scorer, "score", keep)
+    replay("feat", fresh=True)
+    moves_run._write_parquet([], moves_run.MOVE_COLUMNS, config.table_path("moves"), ["market_id"])
     con = moves_run.open_reader()
     pairs = moves_run.universe(con, params())
     con.close()
@@ -201,7 +210,7 @@ def test_order_features_equal_the_batch_pipeline(dataset, tmp_path):
     (work / "spill").mkdir(parents=True)
     ids = [p["market_id"] for p in pairs]
     stages.wallet_bucket((0, 1, str(work), str(work / "spill"), ids))
-    stages.market_chunk((0, pairs, str(work), str(work / "spill"), str(config.moves_path()),
+    stages.market_chunk((0, pairs, str(work), str(work / "spill"), str(config.table_path("moves")),
                          stages.Splits()))
     stages.assemble_chunk((0, str(work), str(work / "spill")))
     batch = {(r["market_id"], r["block"], r["first_log"]): r
@@ -405,8 +414,6 @@ def test_the_short_horizon_rule_is_one_rule(data_dir):
     for q in ("Bitcoin Up or Down - 5 minutes", "BTC UP OR DOWN?", "Will it rise?", "", None):
         sql = duckdb.execute(f"SELECT {SHORT_HORIZON_SQL} FROM (SELECT ? AS question) m", [q])
         assert sql.fetchall()[0][0] == is_short_horizon(q), q
-    assert meta_of(None).focus is None
-    assert meta_of("Bitcoin Up or Down").focus is False and meta_of("Will it?").focus is True
 
 
 def test_warehouse_metadata_modes(dataset):

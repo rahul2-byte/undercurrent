@@ -61,7 +61,6 @@ training data and the 2024 window were affected.
 - **Ask for every block.** 2.5 million requests for an improvement of seconds.
 
 ## Consequences
-- The earlier 2024 numbers in the git history, and the detailed tables in `docs/methods/` that say
-  so at the top, were computed on the wrong clock. README, write-up and site show the new ones.
+- The earlier 2024 numbers in the git history were computed on the wrong clock. README, write-up and site show the new ones.
 - The dataset is used by others. Reporting this to its maintainers is worth doing; that is the
   project owner's call, because it means posting in public under their name.

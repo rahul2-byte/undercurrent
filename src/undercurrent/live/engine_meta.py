@@ -21,8 +21,6 @@ from typing import NamedTuple, Protocol
 import duckdb
 import pyarrow as pa
 
-from undercurrent.warehouse.build import is_short_horizon
-
 MODES = ("chain", "warehouse")
 
 
@@ -33,13 +31,6 @@ class MarketMeta(NamedTuple):
 
 
 UNKNOWN = MarketMeta()
-
-
-def meta_of(question: str | None, end_ts: int | None = None) -> MarketMeta:
-    """For a source that has only the question text: no question yet means unknown yet."""
-    if question is None:
-        return MarketMeta(end_ts=end_ts)
-    return MarketMeta(not is_short_horizon(question), end_ts, question)
 
 
 class MarketProvider(Protocol):

@@ -10,7 +10,6 @@ User input is only ever a bound parameter; the sort order comes from a fixed whi
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -41,7 +40,7 @@ CONTEXT_S = 2 * 3600  # chart context before the start and after the end of a mo
 
 def _moves_source() -> str | None:
     """`read_parquet('...')` for the derived moves file, or None when it does not exist yet."""
-    path = config.moves_path()
+    path = config.table_path("moves")
     if not path.exists():
         return None
     return "read_parquet('" + str(path).replace("'", "''") + "')"
@@ -170,12 +169,3 @@ def get_move(move_id: str, db: Db) -> MoveDetail:
         top_wallets=wallets, first_trades=trades, series=series,
         pre_move_orders=pre_move_orders(db, mv),
     )
-
-
-@router.get("/eval/moves")
-def moves_eval() -> dict:
-    """The evaluation written by `undercurrent detect-moves` (derived/eval/moves_eval.json)."""
-    path = config.moves_eval_path()
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="moves evaluation not found; run detect-moves")
-    return json.loads(path.read_text())

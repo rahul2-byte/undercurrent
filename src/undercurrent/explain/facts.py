@@ -1,7 +1,7 @@
 """The facts the rules, the checker and the website all share: lead time and flow, from a pack.
 
 Everything here is a pure function of the evidence pack, so the grounding checker can recompute
-exactly what the rule-based explainer saw and judge an LLM's driver against it.
+exactly what the explainer saw.
 
 Constants (each is a design choice; docs/methods/explainer.md says why):
   UNCERTAINTY_S   1800  GDELT `seendate` is quantised to 15 minutes and is when the crawler saw

@@ -1,18 +1,17 @@
-import Address from "../components/Address";
-import Loading from "../components/Loading";
-import Reasons from "../components/Reasons";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { Arrow } from "../components/MoveBits";
+import { type PeriodStats, type WalletProfile } from "../api";
+import Address from "../components/Address";
+import Loading from "../components/Loading";
+import { Arrow } from "../components/Marks";
 import { PageHead, SectionHead, TableWrap } from "../components/Page";
+import Reasons from "../components/Reasons";
 import Stat from "../components/Stat";
 import Term from "../components/Term";
-import WalletChart from "../components/WalletChart";
+import { WalletChart } from "../components/TimeCharts";
 import WalletEdge from "../components/WalletEdge";
-import { fmtCents, fmtCount, fmtStamp, fmtUsd, fmtUsdExact, shorten, WINDOW_LABELS } from "../format";
+import { fmtCents, fmtCount, fmtStamp, fmtUsd, fmtUsdExact, shorten, WINDOW_LABELS, fmtLogit } from "../format";
 import { useApi } from "../useApi";
-import { fmtLogit, type PeriodStats, type WalletProfile } from "../walletApi";
-import "../data.css";
 
 // One wallet: who it is and its key figures, the edge panel (per period), the cumulative markout
 // chart, then markets and orders.

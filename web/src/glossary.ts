@@ -85,7 +85,6 @@ export const GLOSSARY = {
   ring: { name: "Ring", plain: "Three or more wallets pass tokens around until they return to where they started." },
   linked: { name: "Linked wallets", plain: "Wallets that place same-direction orders within seconds of each other, in several markets, far more often than chance. A link is a correlation, not proof of one owner." },
   cancellation: { name: "Cancellation", plain: "How completely the flows cancel out. 1.00 means nobody ends up holding anything new." },
-  drift: { name: "Drift (PSI)", plain: "How different recent data looks from the data the models learned from. 0 means the same." },
   focus: { name: "Focus market", plain: "Every market except the very short crypto \"Up or Down\" ones, which are so many that they would bury everything else." },
   split: {
     name: "Train / test",

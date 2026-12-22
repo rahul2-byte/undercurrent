@@ -1,12 +1,11 @@
-import { fmtCents, fmtCount, fmtPct0, fmtUsd, fmtUtc } from "../../format";
-import type { Post, Thread } from "../../threadApi";
-import { fmtDelay } from "../live/format";
+import type { Post, Thread } from "../../api";
 import { sentence } from "../Reasons";
+import { fmtCents, fmtCount, fmtPct0, fmtUsd, fmtUtc, fmtDelay } from "../../format";
 
 // What each post says, in one headline and a few plain lines. The stored post holds numbers only;
 // the wording lives here so that it can be improved without touching the log.
 
-export interface Said {
+interface Said {
   title: string;
   lines: string[];
 }
@@ -94,7 +93,7 @@ export function said(post: Post, t: Thread): Said {
   }
 }
 
-export interface Mark {
+interface Mark {
   text: string;
   tone: "open" | "yes" | "no" | "plain";
 }

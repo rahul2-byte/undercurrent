@@ -528,14 +528,6 @@ class MarketResolver:
                     out[market_id] = MarketMeta(not is_short_horizon(question), None, question)
         return out
 
-    def named_ids(self) -> set[str]:
-        return {r[0] for r in self._query(
-            "SELECT market_id FROM markets WHERE question IS NOT NULL")}
-
-    def source_counts(self) -> dict[str, int]:
-        return {r[0] or "pending": r[1] for r in self._query(
-            "SELECT source, count(*) FROM markets GROUP BY source")}
-
     # --- background -------------------------------------------------------------------------
 
     def start(self, every_seconds: float = 2.0) -> None:

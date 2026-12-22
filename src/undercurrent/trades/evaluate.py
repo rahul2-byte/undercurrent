@@ -128,6 +128,30 @@ def bootstrap_by_group(
     return out
 
 
+def bootstrap_difference(
+    old: np.ndarray, new: np.ndarray, y: np.ndarray, group: np.ndarray, n_boot: int = 200,
+) -> dict:
+    """PR-AUC of both and of their difference, resampling markets (the same draws for both)."""
+    codes, inverse = np.unique(group, return_inverse=True)
+    rng = np.random.default_rng(20261219)
+    ranked = {"current": Ranked.from_scores(old), "challenger": Ranked.from_scores(new)}
+    point = {k: curve_metrics(r, y) for k, r in ranked.items()}
+    reps: dict[str, list[float]] = {k: [] for k in ranked}
+    for _ in range(n_boot):
+        counts = np.bincount(rng.integers(0, len(codes), len(codes)), minlength=len(codes))
+        w = counts[inverse].astype(np.float64)
+        for k, r in ranked.items():
+            reps[k].append(curve_metrics(r, y, w)["pr_auc"])
+    a, b = np.array(reps["current"]), np.array(reps["challenger"])
+    interval = lambda v: [float(np.nanpercentile(v, q)) for q in (2.5, 97.5)]  # noqa: E731
+    out = {k: {"pr_auc": point[k]["pr_auc"], "pr_auc_ci95": interval(np.array(reps[k])),
+               "roc_auc": point[k]["roc_auc"]} for k in ranked}
+    diff = point["challenger"]["pr_auc"] - point["current"]["pr_auc"]
+    out["difference"] = {"pr_auc": diff, "ci95": interval(b - a),
+                         "relative": diff / max(point["current"]["pr_auc"], 1e-12)}
+    return out
+
+
 def lift_at(r: Ranked, y: np.ndarray, ks: tuple[int, ...]) -> dict[str, float]:
     base = float(y.mean())
     m = curve_metrics(r, y, None, ks)

@@ -22,8 +22,7 @@ import joblib
 import numpy as np
 
 from undercurrent import config
-from undercurrent.live import feature_sample
-from undercurrent.trades import context, recipe, track_record, unseen
+from undercurrent.trades import context, feature_sample, recipe, track_record, unseen
 
 
 def sample_path():
@@ -39,7 +38,7 @@ def inputs() -> None:
 
 
 def table() -> recipe.Table:
-    return recipe.load_table(sample_path(), config.moves_path())
+    return recipe.load_table(sample_path(), config.table_path("moves"))
 
 
 def main() -> None:
@@ -58,7 +57,7 @@ def main() -> None:
     if args.step == "rehearse":
         print(json.dumps(unseen.rehearse(dev), indent=1))
         return
-    out = config.unseen_eval_path()
+    out = config.eval_path("unseen_eval")
     if out.exists() and not args.again:
         raise SystemExit(f"{out} exists: the unseen weeks were already used")
     os.environ["UNDERCURRENT_DATA"] = unseen_dir

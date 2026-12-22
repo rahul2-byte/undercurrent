@@ -19,11 +19,11 @@ import joblib
 import numpy as np
 
 from undercurrent import config
-from undercurrent.live.retrain import bootstrap_difference
 from undercurrent.trades import context, model, recipe
 from undercurrent.trades.core import FEATURES_B
 from undercurrent.trades.evaluate import (
     Ranked,
+    bootstrap_difference,
     calibration_table,
     curve_metrics,
     within_group_auc,

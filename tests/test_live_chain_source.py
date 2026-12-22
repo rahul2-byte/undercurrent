@@ -8,12 +8,12 @@ import threading
 
 import duckdb
 import pytest
-from test_live_chain_decode import CONDITION, abi_bytes, fill_log, price_feed_calldata
+from test_live_chain_decode import CONDITION, abi_bytes, ctf_tokens, fill_log, price_feed_calldata
 
 from undercurrent.live import decode
-from undercurrent.live.chain import AUDIT_STATS, Checkpoint
+from undercurrent.live.chain import AUDIT_STATS
 from undercurrent.live.market_names import DEEP_WINDOWS, FRESH_WINDOWS, MarketResolver
-from undercurrent.live.source import PolygonSource, chain_tail, compare_rows
+from undercurrent.live.source import PolygonSource
 from undercurrent.live.types import TRADE_SCHEMA
 
 KNOWN = "0x01" + "1" * 30 + "0" * 32
@@ -165,7 +165,6 @@ def test_unfindable_market_is_marked_and_not_searched_again(tmp_path, warehouse)
     names.map_tokens({int(other, 16): True}, 1, 2)
     assert names.resolve_pending() == 0
     assert names.pending() == []
-    assert names.source_counts() == {"not_found": 1}
 
 
 def chain_with_fills():
@@ -182,64 +181,6 @@ def source(tmp_path, warehouse, chain, **kw):
                          poll_seconds=0.01, names_in_background=False, **kw)
 
 
-def test_backfill_covers_the_range_exactly(tmp_path, warehouse):
-    src = source(tmp_path, warehouse, chain_with_fills(), max_blocks=2)
-    batches = list(src.backfill(10, 14))
-    assert [(b.from_block, b.to_block) for b in batches] == [(10, 11), (12, 13), (14, 14)]
-    assert all(b.trades.schema == TRADE_SCHEMA for b in batches)
-    rows = [r for b in batches for r in b.trades.to_pylist()]
-    assert [(r["block_number"], r["market_id"]) for r in rows] == [(10, "10"), (13, f"c:{NEW}")]
-    assert [r["timestamp"] for r in rows] == [20, 26]  # missing time read from the block
-    assert batches[1].trades.num_rows == 1 and batches[2].trades.num_rows == 0
-    assert batches[2].to_ts == 28
-    assert src.combo_fills == 1
-
-
-def test_follow_checkpoints_only_consumed_batches(tmp_path, warehouse):
-    chain = chain_with_fills()
-    chain.top = 13
-    checkpoint = Checkpoint(tmp_path / "cp.json")
-    src = source(tmp_path, warehouse, chain, checkpoint=checkpoint, max_blocks=2)
-    checkpoint.save(9)
-    stream = src.batches()
-    assert next(stream).to_block == 11
-    assert checkpoint.load() == 9
-    assert (next(stream).from_block, checkpoint.load()) == (12, 11)
-    chain.top = 15
-    third = next(stream)
-    assert (third.from_block, third.to_block, checkpoint.load()) == (14, 15, 13)
-    stream.close()
-    again = source(tmp_path, warehouse, chain, checkpoint=checkpoint)
-    assert next(again.batches()).from_block == 14
-
-
-def test_compare_rows_counts_repeated_keys_on_both_sides():
-    row = {f.name: 1.0 for f in TRADE_SCHEMA}
-    row.update(block_number=1, log_index=1)
-    result = compare_rows([row, dict(row)], [row, dict(row), dict(row)])
-    assert (result["duplicate_dataset_keys"], result["duplicate_chain_keys"]) == (1, 2)
-    assert (result["matched"], result["missing"], result["extra"]) == (1, [], [])
-
-
-def test_compare_rows_counts_differences():
-    row = {f.name: 1.0 for f in TRADE_SCHEMA}
-    row.update(block_number=1, log_index=1)
-    other = dict(row, price=2.0, maker="x")
-    result = compare_rows([row, dict(row, log_index=2)], [other, dict(row, log_index=3)])
-    assert result["missing"] == [(1, 2)] and result["extra"] == [(1, 3)]
-    assert result["field_mismatches"] == {"maker": 1, "price": 1}
-
-
-def test_chain_tail_reports_lag_and_named_share(tmp_path, warehouse):
-    chain = chain_with_fills()
-    chain.top = 13
-    src = source(tmp_path, warehouse, chain)
-    chain.top = 10  # tail starts at the newest safe block
-    out = chain_tail(0.005, src, log=lambda m: None)
-    assert (out["fills"], out["blocks"]) == (1, 1)
-    assert out["lag_seconds"] is not None and out["combo_fills_left_out"] == 0
-
-
 def test_dataset_is_read_from_parquet_when_the_warehouse_is_held(tmp_path, warehouse):
     parquet = tmp_path / "markets.parquet"
     other = duckdb.connect(str(warehouse), read_only=True, config={"threads": 1})
@@ -249,6 +190,25 @@ def test_dataset_is_read_from_parquet_when_the_warehouse_is_held(tmp_path, wareh
     info = names.map_tokens({222: False}, 1, 2)
     other.close()
     assert info[222].market_id == "11"
+
+
+def test_batches_follow_the_chain_without_a_gap(tmp_path, warehouse):
+    chain = chain_with_fills()
+    chain.top = 13
+    src = source(tmp_path, warehouse, chain, max_blocks=2)
+    stream = src.batches(start_block=10)
+    batches = [next(stream), next(stream)]
+    chain.top = 14
+    batches.append(next(stream))
+    stream.close()
+    assert [(b.from_block, b.to_block) for b in batches] == [(10, 11), (12, 13), (14, 14)]
+    assert all(b.trades.schema == TRADE_SCHEMA for b in batches)
+    rows = [r for b in batches for r in b.trades.to_pylist()]
+    assert [(r["block_number"], r["market_id"]) for r in rows] == [(10, "10"), (13, f"c:{NEW}")]
+    assert [r["timestamp"] for r in rows] == [20, 26]  # missing time read from the block
+    assert batches[1].trades.num_rows == 1 and batches[2].trades.num_rows == 0
+    assert batches[2].to_ts == 28
+    assert src.combo_fills == 1
 
 
 class PreparedChain(Chain):
@@ -266,7 +226,7 @@ class PreparedChain(Chain):
 
 def test_new_ctf_condition_is_indexed_and_the_position_kept(tmp_path, warehouse):
     chain = PreparedChain()
-    token = int(decode.ctf_tokens(chain.condition, decode.USDCE)[1][0])
+    token = int(ctf_tokens(chain.condition, decode.USDCE)[1][0])
     names = resolver(tmp_path, warehouse, chain)
     info = names.map_tokens({token: False}, 100_000, 100_100)
     assert (info[token].condition_id, info[token].side) == (chain.condition, "token2")
@@ -277,7 +237,7 @@ def test_new_ctf_condition_is_indexed_and_the_position_kept(tmp_path, warehouse)
 
 def test_follower_leaves_indexing_to_the_thread(tmp_path, warehouse):
     chain = PreparedChain()
-    token = int(decode.ctf_tokens(chain.condition, decode.USDCE)[0][0])
+    token = int(ctf_tokens(chain.condition, decode.USDCE)[0][0])
     names = resolver(tmp_path, warehouse, chain)
     names._thread = threading.current_thread()  # stands for a running name thread
     assert names.map_tokens({token: False}, 100_000, 100_100)[token].condition_id == ""
@@ -285,29 +245,6 @@ def test_follower_leaves_indexing_to_the_thread(tmp_path, warehouse):
     names._thread = None
     names.index_conditions()
     assert names.map_tokens({token: False}, 100_000, 100_100)[token].side == "token1"
-
-
-def test_source_keeps_no_checkpoint_unless_given_one(tmp_path, warehouse, monkeypatch):
-    monkeypatch.setenv("UNDERCURRENT_DATA", str(tmp_path))
-    chain = chain_with_fills()
-    chain.top = 13
-    src = source(tmp_path, warehouse, chain, max_blocks=2)
-    stream = src.batches(start_block=10)
-    next(stream), next(stream)
-    stream.close()
-    assert not (tmp_path / "live" / "chain_checkpoint.json").exists()
-
-
-def test_a_start_block_is_exact_and_ignores_the_checkpoint(tmp_path, warehouse):
-    chain = chain_with_fills()
-    chain.top = 15
-    checkpoint = Checkpoint(tmp_path / "cp.json")
-    checkpoint.save(13)
-    src = source(tmp_path, warehouse, chain, checkpoint=checkpoint, max_blocks=2)
-    stream = src.batches(start_block=10)
-    assert [next(stream).from_block, next(stream).from_block] == [10, 12]
-    stream.close()
-    assert checkpoint.load() == 13
 
 
 class DeepChain(Chain):
@@ -336,7 +273,7 @@ def test_old_creations_are_reached_over_several_short_passes(tmp_path, warehouse
 
 def test_indexing_still_works_after_the_thread_was_stopped(tmp_path, warehouse):
     chain = PreparedChain()
-    token = int(decode.ctf_tokens(chain.condition, decode.USDCE)[0][0])
+    token = int(ctf_tokens(chain.condition, decode.USDCE)[0][0])
     names = resolver(tmp_path, warehouse, chain)
     names.start(every_seconds=0.01)
     names.stop()

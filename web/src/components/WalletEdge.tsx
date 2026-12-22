@@ -1,18 +1,9 @@
 import type { ReactNode } from "react";
-import { fmtCents, fmtUsd } from "../format";
-import "../data.css";
+import { type PeriodStats } from "../api";
 import { sentence } from "./Reasons";
 import Stat from "./Stat";
 import Term from "./Term";
-import {
-  fmtCi,
-  fmtLogit,
-  fmtPercentile,
-  fmtQ,
-  fmtShare,
-  isSignificant,
-  type PeriodStats,
-} from "../walletApi";
+import { fmtCents, fmtUsd, fmtLogit, fmtCi, fmtQ, isSignificant, fmtPercentile, fmtShare } from "../format";
 
 // The edge panel of the wallet page: the edge with its range drawn wide, beside the luck verdict in
 // plain words; then the numbers behind it. When edge after price exists, the two edges stand side

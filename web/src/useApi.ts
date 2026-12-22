@@ -1,42 +1,75 @@
+// Fetch JSON from the API: once, or again and again with `every`. Passing null skips the request.
 import { useEffect, useState } from "react";
 
 export interface ApiState<T> {
   data: T | null;
+  /** set while the newest request for this path failed */
   error: string | null;
   loading: boolean;
+  /** the data shown answers an earlier path (filters just changed) */
+  stale: boolean;
 }
 
-interface Settled<T> {
-  path: string;
-  data: T | null;
-  error: string | null;
+interface Options {
+  /** poll this often, in milliseconds */
+  every?: number;
+  /** show the last result while the next path loads */
+  keepPrevious?: boolean;
 }
 
-// Fetch JSON from the API whenever `path` changes. Passing null skips the request.
-// Each result is tagged with the path it answers, and only a result for the *current* path is
-// returned, so a market or interval change never shows the previous chart while loading.
-// `keepPrevious` opts into showing the last result while the next one loads (used by the
-// market list so typing in the search box does not flash). An AbortController cancels the old
-// request when the path changes, so a slow old response cannot overwrite a newer one.
-export function useApi<T>(path: string | null, keepPrevious = false): ApiState<T> {
-  const [settled, setSettled] = useState<Settled<T> | null>(null);
+// Each result is tagged with the path it answers, so a market or interval change never shows the
+// previous chart while loading (unless `keepPrevious`, used where a flash would be worse). A path
+// change aborts the old request, so a slow old response cannot overwrite a newer one. Polling sends
+// one request at a time, pauses while the tab is hidden, asks again when it is visible, keeps the
+// last good data through a failure and always shows the last result while the next one loads.
+export function useApi<T>(path: string | null, { every, keepPrevious = every !== undefined }: Options = {}): ApiState<T> {
+  const [settled, setSettled] = useState<{ path: string; data: T | null; error: string | null } | null>(null);
 
   useEffect(() => {
     if (path === null) return;
-    const ctrl = new AbortController();
-    fetch(path, { signal: ctrl.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(r.status === 404 ? "Not found" : `Request failed (${r.status})`);
-        return (await r.json()) as T;
-      })
-      .then((data) => setSettled({ path, data, error: null }))
-      .catch((e: Error) => {
-        if (e.name !== "AbortError") setSettled({ path, data: null, error: e.message });
-      });
-    return () => ctrl.abort();
-  }, [path]);
+    const url = path;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ctrl: AbortController | null = null;
 
-  if (path === null) return { data: null, error: null, loading: false };
-  if (settled && settled.path === path) return { data: settled.data, error: settled.error, loading: false };
-  return { data: keepPrevious && settled ? settled.data : null, error: null, loading: true };
+    async function load() {
+      clearTimeout(timer);
+      ctrl?.abort();
+      const mine = (ctrl = new AbortController());
+      try {
+        const r = await fetch(url, { signal: mine.signal });
+        if (!r.ok) throw new Error(r.status === 404 ? "Not found" : `Request failed (${r.status})`);
+        const data = (await r.json()) as T;
+        setSettled({ path: url, data, error: null });
+      } catch (e) {
+        if (mine.signal.aborted) return;
+        const error = e instanceof Error ? e.message : "Request failed";
+        setSettled((s) => ({ path: url, data: s?.path === url ? s.data : null, error }));
+      }
+      if (every && !done && !document.hidden && ctrl === mine) timer = setTimeout(load, every);
+    }
+
+    function onVisibility() {
+      if (document.hidden) clearTimeout(timer);
+      else void load();
+    }
+
+    void load();
+    if (every) document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      done = true;
+      clearTimeout(timer);
+      ctrl?.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [path, every]);
+
+  const current = path !== null && settled?.path === path;
+  const shown = path !== null && (current || keepPrevious) ? settled : null;
+  return {
+    data: shown?.data ?? null,
+    error: current ? (settled?.error ?? null) : null,
+    loading: path !== null && !current,
+    stale: shown !== null && !current,
+  };
 }

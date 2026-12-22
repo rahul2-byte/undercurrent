@@ -1,9 +1,7 @@
 /* The data pages (orders, traders, wash-like volume): the tested finding at the top, the row of
    filters, calm tables that become short stacked rows on a phone, and the panels of one trader and
    one group. Only tokens from styles.css; amber is used for wash-like volume alone. */
-
 /* The finding --------------------------------------------------------------- */
-
 .finding-note {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr) minmax(0, 300px);
@@ -17,11 +15,9 @@
 .finding-note-scene {
   position: relative;
   min-height: 112px;
-}
-/* Anchored on the right and never narrower than its own shape, so the boat is not cut off. */
-.finding-note-scene {
   overflow: hidden;
 }
+/* Anchored on the right and never narrower than its own shape, so the boat is not cut off. */
 .finding-note-scene .scene {
   position: absolute;
   top: 0;
@@ -85,9 +81,7 @@
   margin: 0;
   font-weight: 600;
 }
-
 /* Filters and the line under them -------------------------------------------- */
-
 .controls.filters {
   margin: 0;
 }
@@ -135,9 +129,7 @@
 .key-line strong {
   color: var(--text);
 }
-
 /* Tables: the name and the one number that matters are strongest ------------- */
-
 table.d-table td {
   color: var(--text-2);
 }
@@ -168,7 +160,6 @@ table.d-table td.share-cell > span:first-child {
     min-width: 340px; /* a reason is a sentence: give it room before the market's name */
   }
 }
-
 @media (max-width: 700px) {
   table.d-table,
   table.d-table tbody {
@@ -250,9 +241,7 @@ table.d-table td.share-cell > span:first-child {
     width: 100%;
   }
 }
-
 /* One trader ---------------------------------------------------------------- */
-
 .who {
   display: flex;
   flex-wrap: wrap;
@@ -374,7 +363,7 @@ table.d-table td.share-cell > span:first-child {
   font-size: 20px;
   font-weight: 500;
 }
-/* Two classes: styles.css loads after this file and would win a tie. */
+/* Two classes, to win over the plain .edge-grid rule. */
 .edge-card + .edge-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -384,9 +373,7 @@ table.d-table td.share-cell > span:first-child {
 .wallet-chart {
   padding: var(--s1) var(--s1) 0;
 }
-
 /* Wash-like volume ---------------------------------------------------------- */
-
 .wash-lead {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -444,9 +431,7 @@ table.d-table td.share-cell > span:first-child {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
 /* One group ----------------------------------------------------------------- */
-
 .group-grid {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -531,5 +516,774 @@ a:focus-visible .graph-node.hot-node,
   }
   .stats.key-figures {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Markets and price moves: the two-column market and move pages, the flagged and about panels, the
+   price bar of a move, and the lists that turn into short stacked rows on a phone. */
+/* One market -------------------------------------------------------------- */
+.market-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 344px;
+  grid-template-areas:
+    "top side"
+    "moves side";
+  grid-template-rows: auto 1fr;
+  gap: 0 var(--s4);
+  align-items: start;
+}
+.market-top {
+  grid-area: top;
+  min-width: 0;
+}
+.market-moves {
+  grid-area: moves;
+  min-width: 0;
+}
+.market-side {
+  grid-area: side;
+  display: grid;
+  gap: var(--s2);
+}
+@media (min-width: 1001px) and (min-height: 760px) {
+  .market-side {
+    position: sticky;
+    top: 68px;
+  }
+}
+.market-title {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.market-title .page-head {
+  margin: 0;
+  min-width: 0;
+}
+.market-title .page-head-main {
+  gap: 4px;
+}
+.market-thumb {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.market-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.outcome-line {
+  margin: 0;
+  color: var(--text-2);
+}
+.price-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--s2);
+  margin: var(--s4) 0 var(--s2);
+}
+.price-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.price-now {
+  color: var(--blue);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+}
+.price-boat {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .price-boat g {
+    transition: transform 90ms linear;
+  }
+}
+.legend .sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.legend .sw.price {
+  background: var(--blue);
+}
+.legend .sw.ground {
+  background: var(--w2);
+}
+.market-moves .section-head {
+  margin-top: var(--s5);
+}
+/* In the narrower left column the move table needs tighter cells. */
+@media (min-width: 701px) {
+  .market-moves .move-table th,
+  .market-moves .move-table td {
+    padding-right: 14px;
+  }
+  .market-moves .move-table td:last-child,
+  .market-moves .move-table th:last-child {
+    padding-right: 0;
+  }
+}
+/* The chance of a move (components/ForecastStrip.tsx) */
+.forecast {
+  margin-top: var(--s5);
+}
+.forecast h2 {
+  margin: 0 0 4px;
+}
+.forecast-read {
+  margin: 0 0 var(--s2);
+  max-width: 80ch;
+  color: var(--text-2);
+}
+.forecast-plot {
+  touch-action: pan-y;
+}
+.fc-area {
+  fill: var(--w1);
+}
+.fc-line {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.fc-dot {
+  fill: var(--blue);
+}
+.fc-move {
+  cursor: pointer;
+}
+.fc-move line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+.fc-move rect {
+  fill: transparent;
+}
+.fc-move path {
+  fill: var(--muted);
+}
+.fc-move.lasting path {
+  fill: var(--text);
+}
+.fc-cursor line {
+  stroke: var(--muted);
+}
+.fc-cursor circle {
+  fill: var(--blue);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.legend .fc-key {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--blue);
+}
+.legend .fc-key.even {
+  border-top: 2px dashed var(--muted);
+}
+.forecast-catch {
+  margin: var(--s2) 0 0;
+  max-width: 80ch;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.forecast-numbers {
+  margin-top: var(--s1);
+  font-size: 14px;
+}
+.forecast-numbers summary {
+  width: max-content;
+  padding: var(--s1) 0;
+  color: var(--text-2);
+}
+.forecast-numbers .table-wrap {
+  max-height: 320px;
+  overflow: auto;
+}
+/* Panels beside a chart */
+.panel {
+  padding: 20px;
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.flagged {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flagged li {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.flagged li:last-child {
+  padding-bottom: 0;
+}
+.flagged-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-weight: 500;
+}
+.flagged-head b {
+  font-weight: 500;
+  text-align: right;
+}
+.flagged-head b a {
+  color: var(--blue);
+  text-decoration: none;
+}
+.flagged-head b a:hover {
+  text-decoration: underline;
+}
+.flagged p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.flagged .meter {
+  margin-top: 4px;
+}
+.facts {
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s2);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.facts > div:last-child {
+  padding-bottom: 0;
+}
+.facts dt {
+  color: var(--text-2);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+}
+.facts dd.fact-note {
+  flex: 0 0 100%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+.panel > .note {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+/* One move ---------------------------------------------------------------- */
+.move-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+}
+.move-price {
+  color: var(--blue);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.move-price small {
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.move-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 344px;
+  gap: var(--s4);
+  align-items: start;
+}
+.move-layout > * {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .market-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "top"
+      "side"
+      "moves";
+    grid-template-rows: none;
+  }
+  .market-side {
+    margin-top: var(--s4);
+  }
+  .move-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The price bar of a move (components/Marks.tsx) ------------------------ */
+.rail {
+  position: relative;
+  display: block;
+  min-width: 96px;
+  height: 20px;
+  margin: 0 5px;
+}
+.rail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  height: 2px;
+  background: var(--border);
+}
+.rail i {
+  position: absolute;
+}
+.rail-mid {
+  left: 50%;
+  top: 5px;
+  width: 1px;
+  height: 10px;
+  background: var(--border-strong);
+}
+.rail-span {
+  top: 6px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--w2);
+}
+.rail.down .rail-span {
+  background: var(--faint);
+}
+.rail-dot {
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.rail.down .rail-dot {
+  background: var(--text-2);
+}
+/* Lists ------------------------------------------------------------------- */
+.move-table td,
+.market-table td {
+  vertical-align: middle;
+}
+.move-table .mv-name {
+  width: 36%;
+  min-width: 200px;
+}
+.move-table .mv-name a,
+.market-table .mk-name a {
+  font-weight: 500;
+  text-decoration: none;
+}
+.move-table .mv-name a:hover,
+.market-table .mk-name a:hover {
+  text-decoration: underline;
+}
+.move-table .mv-when {
+  white-space: nowrap;
+}
+.move-table .mv-rail {
+  width: 22%;
+}
+.move-table .mv-change {
+  font-weight: 500;
+}
+.move-table .mv-change .sub {
+  font-weight: 400;
+}
+.move-table .mv-z,
+.move-table .mv-kept {
+  color: var(--muted);
+}
+.kind-bar {
+  margin-bottom: 0;
+}
+.list-bar {
+  margin-top: 12px;
+}
+.kind-bar + .list-bar {
+  margin-bottom: 0;
+}
+.list-bar input[type="search"] {
+  flex: 0 1 280px;
+}
+.list-key .howto {
+  margin: 0 0 var(--s1);
+  border: 0;
+  font-size: 14px;
+}
+.list-key summary {
+  width: max-content;
+  padding: var(--s1) 0;
+  color: var(--text-2);
+}
+.list-key dt .rail {
+  width: 110px;
+}
+@media (max-width: 700px) {
+  .market-title {
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .market-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+  }
+  .list-bar input[type="search"] {
+    flex: 1 1 100%;
+  }
+  .kind-bar .toggle {
+    gap: 4px;
+  }
+  .kind-bar .toggle button {
+    padding: 0 10px;
+  }
+  /* A row becomes a short stack. The header row goes, so the quiet numbers carry their own names. */
+  .move-table,
+  .move-table tbody,
+  .market-table,
+  .market-table tbody {
+    display: block;
+  }
+  .move-table thead,
+  .market-table thead {
+    display: none;
+  }
+  .move-table tr,
+  .market-table tr {
+    display: grid;
+    gap: 4px 12px;
+    padding: var(--s2) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .move-table tbody td,
+  .market-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .move-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "when kind"
+      "rail rail"
+      "change money"
+      "z kept";
+  }
+  .move-table.with-market tr {
+    grid-template-areas:
+      "name name"
+      "when kind"
+      "rail rail"
+      "change money"
+      "z kept";
+  }
+  .move-table .mv-name {
+    grid-area: name;
+    width: auto;
+  }
+  .move-table .mv-when {
+    grid-area: when;
+    color: var(--text-2);
+  }
+  .move-table .mv-when .sub {
+    display: inline;
+    margin-left: var(--s1);
+  }
+  .move-table .mv-rail {
+    grid-area: rail;
+    width: auto;
+  }
+  .move-table .mv-change {
+    grid-area: change;
+  }
+  .move-table .mv-money {
+    grid-area: money;
+    text-align: right;
+  }
+  .move-table .mv-z {
+    grid-area: z;
+    font-size: 13px;
+  }
+  .move-table .mv-kept {
+    grid-area: kept;
+    font-size: 13px;
+    text-align: right;
+  }
+  .move-table .mv-kind {
+    grid-area: kind;
+    text-align: right;
+  }
+  .move-table td[data-label]::before {
+    content: attr(data-label) " ";
+  }
+  .market-table tr {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "name name name"
+      "volume price outcome"
+      "trades wallets wallets";
+  }
+  .market-table .mk-name {
+    grid-area: name;
+    max-width: none;
+  }
+  .market-table .mk-volume {
+    grid-area: volume;
+    font-weight: 500;
+  }
+  .market-table .mk-price {
+    grid-area: price;
+  }
+  .market-table .mk-outcome {
+    grid-area: outcome;
+    text-align: right;
+  }
+  .market-table .mk-trades,
+  .market-table .mk-wallets {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .market-table .mk-trades {
+    grid-area: trades;
+  }
+  .market-table .mk-wallets {
+    grid-area: wallets;
+  }
+  .market-table td[data-label]::after {
+    content: " " attr(data-label);
+  }
+}
+/* The move explainer: the explanation beside the timeline. On the timeline a filled dot is a trade,
+   a hollow one is news and a larger one an unusual order. */
+.explain-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0 var(--s4);
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .explain-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.headline {
+  margin: 0 0 var(--s1);
+}
+.headline.claim {
+  font-weight: 600;
+}
+.searched {
+  margin: 0 0 var(--s2);
+  font-size: 13px;
+}
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tl li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: var(--s2);
+  padding: var(--s1) var(--s1) var(--s1) var(--s4);
+  border-radius: var(--r1);
+}
+/* the line joining the dots, drawn per item so that it starts and ends on a dot */
+.tl li::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+.tl li:first-child::after {
+  top: 20px;
+}
+.tl li:last-child::after {
+  bottom: auto;
+  height: 20px;
+}
+.tl li:only-child::after {
+  display: none;
+}
+.tl li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  top: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.tl li.k-move_start::before,
+.tl li.k-move_end::before {
+  background: var(--blue);
+}
+.tl li.k-news::before {
+  background: var(--bg);
+  border: 2px solid var(--text-2);
+}
+.tl li.unusual::before {
+  left: 6px;
+  top: 14px;
+  width: 12px;
+  height: 12px;
+  background: var(--text);
+}
+.tl li.unusual .tl-label {
+  font-weight: 500;
+}
+.tl li.hl {
+  background: var(--w1);
+}
+.tl li.hl .tl-time,
+.tl li.hl .tl-meta {
+  color: var(--text-2);
+}
+.tl-time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tl-time span,
+.tl-time {
+  white-space: nowrap;
+}
+.tl-time .tl-date {
+  display: block;
+  color: var(--text-2);
+}
+.tl-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tl-meta {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.tl li.k-persist .tl-label {
+  color: var(--muted);
+}
+.explain-card {
+  padding: 20px;
+  margin-bottom: var(--s2);
+}
+.explain-card h3 {
+  margin: 0 0 var(--s1);
+  display: flex;
+  gap: var(--s1);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.explain-card h3 .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+.explain-card p {
+  margin: 0 0 var(--s1);
+  overflow-wrap: anywhere;
+}
+.explain-card > p:last-child {
+  margin-bottom: 0;
+}
+.driver {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--w1);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.driver.unclear {
+  background: var(--panel);
+  color: var(--text-2);
+}
+button.cite {
+  display: inline-block;
+  height: auto;
+  margin: 0 1px;
+  padding: 0 6px;
+  font: 400 12px/20px var(--mono);
+}
+button.cite.off {
+  color: var(--muted);
+  border-color: var(--border);
+  cursor: default;
+}
+button.cite.on {
+  border-color: var(--blue);
+  background: var(--w1);
+}
+.cited {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.caveats {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.flags {
+  margin: var(--s1) 0 0;
+  padding-left: var(--s2);
+  font-size: 13px;
+  color: var(--text);
+}
+@media (max-width: 700px) {
+  .tl li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .tl-time .tl-date {
+    display: inline;
+    margin-right: var(--s1);
   }
 }

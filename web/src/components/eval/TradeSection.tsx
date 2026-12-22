@@ -1,8 +1,7 @@
 import { DotIntervalChart, Figure, ReliabilityChart, type RelBin, type Tone } from "./charts";
 import { fdate, fint, fmult, fpct, fx, list, num, str } from "./evalutil";
-import type { Finding } from "./findings";
+import type { Finding, Json } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
-import type { Json } from "./useEvalData";
 import type { ApiState } from "../../useApi";
 
 const MODELS: { key: string; label: string }[] = [

@@ -14,10 +14,9 @@ everything that model was trained on.
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
 
 from undercurrent import config
 from undercurrent.api.db import rows
@@ -44,7 +43,7 @@ PRE_MOVE_LIMIT = 10
 
 def _scores_source() -> str | None:
     """`read_parquet('...')` for the derived scores file, or None when it does not exist yet."""
-    path = config.trade_scores_path()
+    path = config.table_path("trade_scores")
     if not path.exists():
         return None
     return "read_parquet('" + str(path).replace("'", "''") + "')"
@@ -52,7 +51,7 @@ def _scores_source() -> str | None:
 
 def _premove_source() -> str | None:
     """The rebuilt model's file, or None when `score-premove` has not run."""
-    path = config.premove_scores_path()
+    path = config.table_path("premove_scores")
     if not path.exists():
         return None
     return "read_parquet('" + str(path).replace("'", "''") + "')"
@@ -168,23 +167,3 @@ def pre_move_orders(db, mv: Move) -> list[PreMoveOrder]:
     )
     return [PreMoveOrder(**r, minutes_before=max(0.0, (mv.start_ts - r["ts"]) / 60.0))
             for r in found]
-
-
-@router.get("/eval/trade-anomaly")
-def trade_anomaly_eval() -> dict:
-    """The evaluation written by `score-trades` (derived/eval/trade_anomaly_eval.json)."""
-    path = config.trade_eval_path()
-    if not path.exists():
-        raise HTTPException(status_code=404,
-                            detail="trade anomaly evaluation not found; run score-trades")
-    return json.loads(path.read_text())
-
-
-@router.get("/eval/premove")
-def premove_eval() -> dict:
-    """Both pre-move models on every order after 26 November (derived/eval/premove_eval.json)."""
-    path = config.premove_eval_path()
-    if not path.exists():
-        raise HTTPException(status_code=404,
-                            detail="pre-move evaluation not found; run score-premove")
-    return json.loads(path.read_text())

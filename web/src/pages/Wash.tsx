@@ -1,23 +1,79 @@
+// Wash-like volume (/wash): totals, the table of markets and the groups of wallets.
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import type { WashMarketRow, ClusterPage, Rate, WashEval, WashMarketPage } from "../api";
 import { Calm } from "../components/Boat";
-import { Meter } from "../components/Inline";
-import Loading from "../components/Loading";
-import { HowTo, PageHead, Pager, SectionHead, TableWrap } from "../components/Page";
 import FindingNote from "../components/FindingNote";
+import Loading from "../components/Loading";
+import { Meter } from "../components/Marks";
+import { TableWrap, HowTo, PageHead, Pager, SectionHead } from "../components/Page";
 import Stat from "../components/Stat";
 import Term from "../components/Term";
-import { fmtShare, WashMarketTable } from "../components/WashBits";
-import type { ClusterPage, Rate, WashEval, WashMarketPage } from "../components/WashTypes";
-import { fmtCount, fmtUsd, shorten, WINDOW_LABELS } from "../format";
+import { fmtUsd, fmtCount, shorten, WINDOW_LABELS, fmtWashShare } from "../format";
 import { useApi } from "../useApi";
-import "../data.css";
+
+
+function breakdown(m: { self_usd: number; round_trip_usd: number; ring_usd: number }): string {
+  const parts: string[] = [];
+  if (m.self_usd > 0) parts.push(`self ${fmtUsd(m.self_usd)}`);
+  if (m.round_trip_usd > 0) parts.push(`round trips ${fmtUsd(m.round_trip_usd)}`);
+  if (m.ring_usd > 0) parts.push(`rings ${fmtUsd(m.ring_usd)}`);
+  return parts.join(", ") || "none";
+}
+
+// The bar is the wash-like share of a market's volume, amber like wash-like volume everywhere. The
+// share is the number that matters, so it comes right after the market; the sums are quieter. On a
+// phone each market becomes a short block.
+function WashMarketTable({ items }: { items: WashMarketRow[] }) {
+  return (
+    <TableWrap label="Markets with wash-like volume">
+      <table className="d-table">
+        <thead>
+          <tr>
+            <th>Market</th>
+            <th>
+              <Term k="wash">Wash-like</Term> share of volume
+            </th>
+            <th className="num">Wash-like</th>
+            <th className="num">Reported</th>
+            <th className="num">What is left</th>
+            <th>By pattern</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((m) => (
+            <tr key={m.market_id}>
+              <td className="wide full">
+                <Link to={`/markets/${m.market_id}`}>{m.question ?? m.market_id}</Link>
+                {!m.is_focus && <span className="sub">short-horizon market</span>}
+              </td>
+              <td className={`nowrap lead full share-cell${m.wash_share >= 0.1 ? " hot" : ""}`}>
+                <span>{fmtWashShare(m.wash_share)}</span>
+                <Meter share={m.wash_share} wash width={120} />
+              </td>
+              <td className="num" data-label="Wash-like">
+                {fmtUsd(m.wash_usd)}
+              </td>
+              <td className="num" data-label="Reported">
+                {fmtUsd(m.reported_usd)}
+              </td>
+              <td className="num" data-label="What is left">
+                {fmtUsd(m.adjusted_usd)}
+              </td>
+              <td className="quiet full">{breakdown(m)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableWrap>
+  );
+}
 
 const PAGE = 25;
 const CLUSTER_PAGE = 15;
 
 // A share under 1% keeps two decimals, as on the overview, so it does not read as nothing.
-const windowShare = (x: number): string => (x < 0.01 ? `${(x * 100).toFixed(2)}%` : fmtShare(x));
+const windowShare = (x: number): string => (x < 0.01 ? `${(x * 100).toFixed(2)}%` : fmtWashShare(x));
 
 // Shares of volume as labelled amber bars on one scale.
 function ShareBars({ title, rows, max }: { title: string; rows: { label: string; share: number; text: string }[]; max: number }) {
@@ -76,10 +132,10 @@ export default function WashPageView() {
   if (q) query.set("q", q);
   if (focus) query.set("focus", focus);
   if (window) query.set("window", window);
-  const markets = useApi<WashMarketPage>(`/api/wash/markets?${query}`, true);
+  const markets = useApi<WashMarketPage>(`/api/wash/markets?${query}`, { keepPrevious: true });
   const cq = new URLSearchParams({ limit: String(CLUSTER_PAGE), offset: String(cpage * CLUSTER_PAGE) });
   if (kind) cq.set("kind", kind);
-  const clusters = useApi<ClusterPage>(`/api/wash/clusters?${cq}`, true);
+  const clusters = useApi<ClusterPage>(`/api/wash/clusters?${cq}`, { keepPrevious: true });
   const ev = useApi<WashEval>("/api/eval/wash");
 
   const md = markets.data;
@@ -116,7 +172,7 @@ export default function WashPageView() {
         <div className="wash-lead">
           <div>
             <h2>Share of all reported volume</h2>
-            <p className="wash-big">{fmtShare(all.wash_share)}</p>
+            <p className="wash-big">{fmtWashShare(all.wash_share)}</p>
             <p>
               {fmtUsd(all.wash_usd)} wash-like of {fmtUsd(all.reported_usd)} reported, in {fmtCount(all.markets)} markets.
             </p>
@@ -125,8 +181,8 @@ export default function WashPageView() {
             rows={windows.map(([k, x]) => ({ label: WINDOW_LABELS[k] ?? k, share: x, text: windowShare(x) }))} />
           <ShareBars title="By kind of market" max={maxShare}
             rows={[
-              { label: "Focus markets", share: focusShare, text: fmtShare(focusShare) },
-              { label: "Short-horizon markets", share: shortShare, text: fmtShare(shortShare) },
+              { label: "Focus markets", share: focusShare, text: fmtWashShare(focusShare) },
+              { label: "Short-horizon markets", share: shortShare, text: fmtWashShare(shortShare) },
             ]} />
         </div>
       )}
@@ -187,7 +243,7 @@ export default function WashPageView() {
       {md && md.items.length > 0 && (
         <p className="key-line">
           Shown: {fmtCount(md.total)} markets with wash-like volume, {fmtUsd(md.totals.wash_usd)} of{" "}
-          {fmtUsd(md.totals.reported_usd)} ({fmtShare(md.totals.wash_share)}). <strong>Bold</strong> marks a
+          {fmtUsd(md.totals.reported_usd)} ({fmtWashShare(md.totals.wash_share)}). <strong>Bold</strong> marks a
           share of 10% or more. Each trade is counted once.
         </p>
       )}
@@ -279,7 +335,7 @@ export default function WashPageView() {
             />
           </div>
           <p className="note muted">
-            How often a flag on real data is right is not known: {ev.data.review_set.rows} examples are waiting for a person to label them.{" "}
+            How often a flag on real data is right has not been measured.{" "}
             <Link to="/evaluation#wash">Full results</Link>.
           </p>
         </>

@@ -20,7 +20,7 @@ The project has two halves, and so does the site.
 
 | | What it is | Where |
 |---|---|---|
-| **Live** | The running system: predictions, their results, and the feed of every alert | `/`, `/live` |
+| **Live** | The running system: predictions and their results | `/` |
 | **Research** | Why to trust it: detectors, tests, baselines and failures on 147.7M past trades | `/research`, `/evaluation`, [the notebook](notebooks/undercurrent_models.ipynb) |
 
 ## Live: how a prediction is made
@@ -46,7 +46,7 @@ Everything runs offline on one laptop: a DuckDB warehouse, model outputs as parq
 2. **Orders.** Scores every taker order for how unusual it is (Isolation Forest) and how much it resembles flow that precedes a move (boosted trees on a weak label).
 3. **Traders.** Order markouts and a luck-adjusted edge per wallet (cluster-robust t, shrinkage, permutation test, FDR), tested for whether skill persists into a later period.
 4. **Wash-like volume.** Pair round trips, rings and co-trading wallet links, with injected patterns, decoys and null models to measure recall and false positives.
-5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation. **Weak so far:** most moves stay "unclear". A Claude Haiku layer is built and tested; it runs once an API key is set. See [docs/methods/explainer.md](docs/methods/explainer.md).
+5. **Move explainer.** An evidence pack and a block-exact timeline for each move, timestamped news from GDELT, and a rule-based explanation. **Weak so far:** most moves stay "unclear". See [docs/methods/explainer.md](docs/methods/explainer.md).
 
 ![Results page](docs/img/evaluation.png)
 
@@ -54,22 +54,17 @@ The [Results page](docs/img/evaluation.png) reads every number from the evaluati
 
 ## Headline results
 
-Numbers are copied from `data/derived/eval/*.json` (the same files the Results page reads). Intervals are 95%.
+Numbers are copied from `data/derived/eval/*.json`, the files the Results page reads. Intervals are 95%.
 
 | Piece | Result | Against |
 |---|---|---|
-| Move detector | 0.014 vs 1.13 false "information" moves per market-day on a no-jump null; recall of injected jumps 61.1% vs 59.0% | Fixed rule: 10 points in 30 minutes |
-| Move direction check | 65.6% of information moves point toward the eventual winner; +13.6 pp (11.4 to 15.8) over random windows | Placebo windows in the same market |
-| Pre-move classifier | PR-AUC 0.0398 (0.0347 to 0.0475), 2.5x the base rate 0.0162 | A market-state-only model: 0.0385, 2.4x. **Matches it: the signal is the market, not the order** |
-| Pre-move classifier, rebuilt | On six weeks nobody had looked at: PR-AUC 0.066 (0.057 to 0.074), 5.2x the base rate | The first model: 0.038. Trained only on earlier weeks: 0.064 against 0.029. Without order and wallet inputs: 0.066, **still the market, not the order** |
-| Move forecast: does any move start within 6 hours? | Same weeks: precision 84%, recall 82%, PR-AUC 0.92 | Guessing 0.28, timetable only 0.62. Without market endings: 0.54 against 0.13. **It says when, not which way** |
-| "Unusual order" score | ROC-AUC 0.41 for predicting moves | Below chance: unusual is a description, not a predictor |
-| Trader skill persistence | Top decile of part-1 shrunk edge beats the rest by +0.263 log-odds (0.234 to 0.294) in part 2 | Hit rate +0.335, volume +0.037, random -0.001. **Hit rate ranks as well or better, and so does ranking by nothing but the prices a wallet buys at (+0.354)**: most of this is a price habit, not skill |
-| Significant wallets | 414 of 26,218 tested wallets at 10% FDR in part 1; 76% of the 334 still positive in part 2 vs 36% of all evaluated. **With the buying price taken out: 65% vs 45%, and 168 of the 414 still pass** | 3 of 24,841 in the 2024 window. Made-up wallets with the same prices and no skill: about 228 pass |
-| Wash-like volume | 5.66% of $7.31B reported volume; 17.5% in the 2024 election window vs 0.08% in recent 2026 | Precision on real data is **unmeasured** |
-| Wash detector, injected | 95.7% of rings, 68.5% of pair round trips found; **8.7%** of two-market-maker decoys flagged | Linked-wallet null: 20 to 24 false links vs 69,521 found |
-
-Regenerate with `uv run undercurrent detect-moves`, `score-trades`, `score-wallets` and `detect-wash` (see Quick start). Each command rewrites its JSON in `data/derived/eval/`.
+| Move detector | 0.23 false alarms per market-day where nothing happened (0.014 that look lasting); finds 61.1% of planted jumps | A 10-points-in-30-minutes rule: 1.13 and 59.0% |
+| Which way a move points | 65.6% of information moves point toward the eventual winner | +13.6 pp (11.4 to 15.8) over random windows in the same market |
+| Will a move start within 6 hours? | Six weeks nobody had looked at: precision 84%, recall 82%, PR-AUC 0.92 | Guessing 0.28, timetable only 0.62. Without market endings: 0.54 against 0.13 |
+| Does this order come before a move? | Same weeks: PR-AUC 0.066 (0.057 to 0.074), 5.2x the base rate | The first model: 0.038. Without order and wallet inputs: 0.066, so **the signal is the market, not the order** |
+| Do good traders stay good? | 65% of the significant wallets stay positive in part 2, with the buying price taken out | 45% of all wallets. 168 of 414 still pass; about 228 made-up wallets with no skill pass too |
+| Wash-like volume | 5.66% of $7.31B; 17.5% in the 2024 election window, 0.08% in recent 2026 | Precision on real data is **unmeasured** |
+| Wash detector, planted patterns | Finds 95.7% of rings and 68.5% of round trips | Flags **8.7%** of market-maker look-alikes; 20 to 24 false links against 69,521 found |
 
 ## Architecture
 
@@ -81,7 +76,8 @@ flowchart LR
   WH --> T[score-trades] --> D
   D --> W[score-wallets] --> D
   WH --> X[detect-wash] --> D
-  WH --> API[FastAPI :8000]
+  CHAIN[(Polygon blocks)] --> LIVE[live] --> L[(data/live)] --> API[FastAPI :8000]
+  WH --> API
   D --> API
   API -->|JSON| WEB[React + TypeScript :5173]
 ```
@@ -92,7 +88,7 @@ The warehouse holds facts and is rebuilt from scratch; model outputs live in `da
 
 - **Source:** the public Hugging Face dataset [`SII-WANGZJ/Polymarket_data`](https://huggingface.co/datasets/SII-WANGZJ/Polymarket_data), MIT licence, release tag `v2026-12-14` (pinned).
 - **Slice:** two windows, 1 Oct to 1 Dec 2024 (US election) and 15 Oct to 12 Dec 2026, about 5 GB out of 51 GB. 147,743,930 trades, 800,097 markets, 740,794 wallets, $7.31B volume.
-- **Why not Polymarket's own API:** it is not reachable from the author's location, so the build uses a public archive and, later, on-chain data. See [decision 0001](docs/decisions/0001-data-slice.md).
+- **Why not Polymarket's own API:** it is not reachable from the author's location, so the build uses a public archive and the public blockchain. See [decision 0001](docs/decisions/0001-data-slice.md).
 - Data is never committed; tests use tiny fixtures built in code.
 
 ## Quick start
@@ -100,38 +96,38 @@ The warehouse holds facts and is rebuilt from scratch; model outputs live in `da
 Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), and Node for the site. Data goes to `data/` (set `UNDERCURRENT_DATA` to move it).
 
 ```bash
-uv run scripts/download_data.py            # about 5 GB, resumable
-uv run undercurrent fix-block-times         # real block times for the 2024 part, from public Polygon nodes
-uv run undercurrent build-warehouse        # a minute or two; refuses to start with under 25 GB free disk
-uv run undercurrent detect-moves           # about half a minute
-uv run undercurrent score-trades           # about 13 minutes, about 5.5 GB peak memory, needs detect-moves
-uv run undercurrent score-wallets          # about 6 minutes, needs score-trades
-uv run undercurrent score-wallets-adjusted # about 20 minutes, the same scores with the buying price taken out
-uv run undercurrent detect-wash            # about 6 minutes
-uv run undercurrent forecast-moves         # the move forecast; needs the model saved by scripts/unseen_test.py
-uv run undercurrent fit-live-forecast      # the model behind the live predictions, about a minute
-uv run undercurrent serve                  # API on http://localhost:8000 (docs at /docs)
+uv run scripts/download_data.py          # about 5 GB, resumable
+uv run undercurrent fix-block-times      # real block times for the 2024 part, from public Polygon nodes
+uv run undercurrent build-warehouse      # a minute or two; needs 25 GB of free disk
+uv run undercurrent detect-moves         # under a minute, then its evaluation
+uv run undercurrent score-trades         # about 13 minutes, 5.5 GB of memory at its peak
+uv run undercurrent score-wallets        # about 26 minutes
+uv run undercurrent detect-wash          # about 6 minutes
+uv run undercurrent fit-live-forecast    # the model behind the live predictions, about a minute
+
+uv run undercurrent serve                # API on http://localhost:8000
+cd web && npm ci && npm run dev          # site on http://localhost:5173
+
 uv run undercurrent replay --from 2026-12-08 --to 2026-12-09 --speed 60   # watch the board on past trades
-uv run undercurrent live --quick --history-hours 24   # the same on the Polygon chain; catches up one day first
-cd web && npm ci && npm run dev      # site on http://localhost:5173
+uv run undercurrent live --quick --history-hours 24                       # or on the chain, now
 ```
+
+`uv run undercurrent --help` lists the rest: the move explainer (`fetch-gkg`, then `explain`) and the rebuilt order model (`scripts/unseen_test.py run`, then `score-premove` and `forecast-moves`).
 
 Run times are from the author's laptop on the full data; the commands print progress and write nothing half-finished (temp file, then rename).
 
 ## What didn't work
 
-Left in on purpose; details in [docs/methods](docs/methods/) and the Results page.
+Left in on purpose; details in [docs/methods](docs/methods/) and on the Results page.
 
-- **The pre-move classifier is weak and memorises markets.** It scores about 0.4 PR-AUC on its training orders and 0.04 on later ones, and a model that sees only market activity nearly matches it. The rebuilt model is clearly better on clean data, but only because of what it sees of the market; the site's order list still uses the original. This is why traders are scored by markouts instead.
-- **The unusual-order score is worse than chance** at predicting moves: the most unusual orders are large one-offs in quiet markets.
-- **The move detector is not better at finding jumps** than a 10-point rule (61.1% vs 59.0% recall); it is better on small jumps and exact start dating, and has far fewer false alarms.
-- **The trader edge score is not a better ranking than the hit rate.** It is the better estimate, not the better ranker.
-- **Most of the "lasting skill" was a price habit.** Wallets that always buy favourites look good in every period, because favourites drift up in log-odds. With the price level removed, the lead of the best tenth shrinks to about a third, and copying the best wallets five minutes later loses money ([decision 0018](docs/decisions/0018-trader-ranking.md)).
-- **A learned trader ranking and a more sensitive move detector were built, tested and turned down** ([0018](docs/decisions/0018-trader-ranking.md), [0017](docs/decisions/0017-second-trigger-for-moves.md)).
-- **Hold-to-resolution ROI and volume do not predict skill.** The strongest "edge" wallets trade tiny dollar amounts.
-- **The move explainer's news labels are mostly coincidence.** A matching headline appears near 19.5% of moves and near 13.1% of the same times a week earlier, so about two in three could be chance. The LLM layer has not been run on real data.
-- **Most sudden moves still come without a prediction.** The board speaks only from 80%; in the replay it announced 21% of the moves and missed 981. It also promised more than it kept there: 83% on average, 70% came true. In 71 of the 229 hits the price later came back. Many of its hits are matches being decided, where jumps are common.
-- **The wash detector flags 8.7% of market-maker look-alikes**, and its real-data precision is unmeasured (`detect-wash` exports a human review set, which is unlabelled and kept out of the repo because it lists real wallets).
+- **The order itself says almost nothing about a coming move.** A model that sees only market activity does as well as one that also sees the order and the wallet. The "unusual order" score is worse than chance at it (ROC-AUC 0.41): unusual is a description, not a prediction.
+- **Most of the "lasting skill" of traders was a price habit.** Wallets that always buy favourites look good in every period. With the price taken out, the lead of the best tenth shrinks to about a third, and copying the best wallets five minutes later loses money ([decision 0018](docs/decisions/0018-trader-ranking.md)).
+- **The move detector is barely better at finding jumps** than a 10-point rule. It is better at small jumps and exact starts, and raises far fewer false alarms.
+- **Two better-looking models were turned down by their tests:** a learned trader ranking ([0018](docs/decisions/0018-trader-ranking.md)) and a more sensitive move detector ([0017](docs/decisions/0017-second-trigger-for-moves.md)).
+- **News labels are mostly coincidence.** A matching headline appears near 19.5% of moves and near 13.1% of the same times a week earlier.
+- **Most sudden moves still come without a prediction.** In the replay the board announced 21% of them and missed 981. It also promised more than it kept: 83% on average, 70% came true, and in 71 of the 229 hits the price later came back. Many hits are matches being decided, where jumps are common.
+
+The code of what was turned down is kept under the git tag `full-research`; the main branch holds only what the site and the results use ([decision 0022](docs/decisions/0022-one-of-everything.md)).
 
 ## Limitations
 
@@ -157,7 +153,9 @@ Built with AI coding agents. The design, evaluation and review decisions are doc
 
 `Refs: HUB-n` lines in commit messages point to the author's private task tracker.
 
-More: [docs/WRITEUP.md](docs/WRITEUP.md) (article), [docs/DEMO.md](docs/DEMO.md) (3-minute walkthrough), [docs/ROADMAP.md](docs/ROADMAP.md).
+More: [docs/WRITEUP.md](docs/WRITEUP.md) (article), [docs/DEMO.md](docs/DEMO.md) (3-minute walkthrough).
+
+Next: let the live board run for weeks and compare its record with the replay, and publish the newest log fingerprint somewhere public.
 
 ## Licence
 

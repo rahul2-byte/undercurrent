@@ -40,7 +40,7 @@ MOVES = [
 
 def write_moves(rows=MOVES):
     cols = run.MOVE_COLUMNS
-    path = config.moves_path()
+    path = config.table_path("moves")
     path.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows, schema=pa.schema(cols)), path)
 
@@ -52,7 +52,7 @@ def moves_client(client):
 
 
 def test_everything_works_without_derived_files(client):
-    assert not config.moves_path().exists()
+    assert not config.table_path("moves").exists()
     page = client.get("/api/moves").json()
     assert page["total"] == 0 and page["items"] == []
     assert client.get("/api/markets/m1/moves").json() == {"market_id": "m1", "moves": []}
@@ -120,7 +120,7 @@ def test_detail_starts_at_the_exact_trade(moves_client):
 
 
 def test_eval_endpoint(moves_client):
-    path = config.moves_eval_path()
+    path = config.eval_path("moves_eval")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"seed": 1, "injection": {"n_injections": 5}}))
     assert moves_client.get("/api/eval/moves").json()["injection"]["n_injections"] == 5
@@ -155,6 +155,6 @@ def test_detect_moves_leaves_the_warehouse_alone(warehouse, data_dir, monkeypatc
     summary = run.detect_moves(workers=1, prm=MoveParams(min_trades=3, min_usd=100.0),
                                log=lambda *_: None)
     assert summary["pairs"] == 1 and summary["moves"] == 0  # four trades are no move
-    assert config.moves_path().exists()  # an empty but valid file
-    assert pq.read_table(config.moves_path()).num_rows == 0
+    assert config.table_path("moves").exists()  # an empty but valid file
+    assert pq.read_table(config.table_path("moves")).num_rows == 0
     assert config.warehouse_path().stat().st_mtime_ns == before

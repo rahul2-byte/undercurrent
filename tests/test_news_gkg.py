@@ -1,10 +1,9 @@
 """The raw-file title index and the matcher on tiny GKG files built in code: parsing, resume,
-missing files, server refusal, retries, matching windows, the title rules. No network."""
+missing files, server refusal, retries, matching windows, the title rule. No network."""
 
 from __future__ import annotations
 
 import io
-import json
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
@@ -148,10 +147,9 @@ def test_match_windows_rules_placebo_and_pack(data_dir, monkeypatch):
     ((_, _, rows, earlier),) = match.iter_matches([pack], index)
     assert {r[1] for r in rows} == {"http://1", "http://2", "http://3", "http://4"}
     assert [r[1] for r in earlier] == ["http://6"]
-    strong = {a["url"] for a in match.articles(rows, START, "all_terms")}
-    assert strong == {"http://1", "http://3", "http://4"}
-    assert len(match.articles(rows, START, "anchors")) == 4
-    assert [a["url"] for a in match.loose_articles(rows, "all_terms")] == ["http://2"]
+    strong = {a["url"] for a in match.articles(rows, START)}
+    assert strong == {"http://1", "http://3", "http://4"}  # entity and three keywords
+    assert [a["url"] for a in match.loose_articles(rows)] == ["http://2"]
 
     stats = match.match_news([pack], index, log=lambda m: None)
     assert stats["n_matched"] == 1
@@ -182,19 +180,6 @@ def test_missing_files_make_the_search_incomplete_or_not_searched(data_dir, monk
     # nothing downloaded at all: the move is not matched
     config.gkg_dir().rename(config.gkg_dir().parent / "moved")
     assert list(match.iter_matches([powell_pack()], match.TitleIndex())) == []
-
-
-def test_tune_reports_real_and_week_earlier_rates_per_split(data_dir, monkeypatch):
-    index = build_index(monkeypatch, {slot(-3600): [("http://1", "Jerome Powell may resign")]})
-    packs = [powell_pack(move_id=f"mv{i:014d}") for i in range(2)]
-    packs[1]["move"]["event_title"] = "Jerome Powell"  # adds no new word to the query
-    out = match.tune(packs, index, log=lambda m: None)
-    sides = {match.split_of(p) for p in packs}
-    for side in sides:
-        assert out[side]["all_terms"]["real"] == 1.0
-        assert out[side]["all_terms"]["week_earlier"] == 0.0
-    assert set(match.RULES) <= set(out["tune"])
-    assert json.dumps(out)
 
 
 def test_loose_headlines_block_a_flow_claim(data_dir, monkeypatch):

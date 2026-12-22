@@ -3,7 +3,7 @@
 Data: derived/wallet_scores.parquet (one row per wallet and period) and
 derived/order_markouts.parquet (one row per taker order, sorted by wallet so a profile reads only
 a few row groups), plus trade_scores.parquet for the trade anomaly reasons and, when it exists,
-wallet_wash.parquet. wallet_scores_adjusted.parquet (`score-wallets-adjusted`) adds the edge
+wallet_wash.parquet. wallet_scores_adjusted.parquet (also from `score-wallets`) adds the edge
 with the price level taken out; without it those fields are null and nothing else changes.
 Like the other derived endpoints every file is read with `read_parquet` inside the query and is
 optional: before `score-wallets` has run the feed is empty and a profile is a 404. User input is
@@ -15,7 +15,6 @@ cannot show (a significant edge is a statistical statement, not proof of anythin
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Annotated, Literal
 
@@ -207,8 +206,8 @@ def wallet_feed(
     what was used), `volume` by USD traded. `significant_only` keeps wallets that pass the luck
     check; under `edge_adjusted` they must pass it both before and after the price (a pass after
     the price alone can come from orders that went nowhere, see wallets/adjusted.py)."""
-    src = _src(config.wallet_scores_path())
-    adj = _src(config.wallet_scores_adjusted_path())
+    src = _src(config.table_path("wallet_scores"))
+    adj = _src(config.table_path("wallet_scores_adjusted"))
     if sort == "edge_adjusted" and adj is None:
         sort = "edge"
     if src is None:
@@ -249,7 +248,7 @@ def wallet_feed(
 def _period_rows(db, src: str, address: str) -> list[PeriodStats]:
     columns = (f"{_ROW}, hit_6h, roi_res, n_roi, hhi, top_share, pre_move_share, maker_share, "
                "age_days, first_order_usd, fresh_big_first, edge_1h, edge_24h")
-    adj = _src(config.wallet_scores_adjusted_path())
+    adj = _src(config.table_path("wallet_scores_adjusted"))
     if adj is not None:
         # `address` has passed the ADDRESS pattern (0x and hex digits only)
         src = _with_adjusted(src, adj, _ADJ + _ADJ_PROFILE, f"wallet = '{address}'")
@@ -291,7 +290,7 @@ def _series(db, om: str, address: str) -> list[SeriesPoint]:
 
 
 def _wash(db, address: str) -> WashInfo:
-    src = _src(config.wallet_wash_path())
+    src = _src(config.table_path("wallet_wash"))
     if src is None:
         return WashInfo(available=False)
     found = rows(db, f"SELECT wash_usd, wash_share, cluster_id, linked_group_id FROM {src} "
@@ -303,7 +302,7 @@ def _wash(db, address: str) -> WashInfo:
 def wallet_profile(address: str, db: Db) -> WalletProfile:
     """Everything the wallet page shows. 404 for a wallet without any scored order."""
     address = address.lower()
-    src, om = _src(config.wallet_scores_path()), _src(config.order_markouts_path())
+    src, om = _src(config.table_path("wallet_scores")), _src(config.table_path("order_markouts"))
     if not ADDRESS.match(address) or src is None or om is None:
         raise HTTPException(status_code=404, detail="wallet not found (has score-wallets run?)")
     periods = _period_rows(db, src, address)
@@ -323,7 +322,7 @@ def wallet_profile(address: str, db: Db) -> WalletProfile:
                   [address])
     names = _names(db, {r["market_id"] for r in top} | {r["market_id"] for r in recent})
     reasons: dict[tuple, list[str]] = {}
-    ts_src = _src(config.trade_scores_path())
+    ts_src = _src(config.table_path("trade_scores"))
     if ts_src and recent:
         ids = sorted({r["market_id"] for r in recent})
         marks = ", ".join("?" for _ in ids)
@@ -341,31 +340,3 @@ def wallet_profile(address: str, db: Db) -> WalletProfile:
                      "USD x 6 h markout x (1 - price paid for the token). Orders without an "
                      "observed 6 h markout are left out."),
         wash=_wash(db, address))
-
-
-@router.get("/eval/traders")
-def traders_eval() -> dict:
-    """The evaluation written by `score-wallets` (derived/eval/traders_eval.json)."""
-    path = config.traders_eval_path()
-    if not path.exists():
-        raise HTTPException(status_code=404,
-                            detail="trader evaluation not found; run score-wallets")
-    return json.loads(path.read_text())
-
-
-def _eval_file(path, command: str) -> dict:
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"not found; run {command}")
-    return json.loads(path.read_text())
-
-
-@router.get("/eval/traders-adjusted")
-def traders_adjusted_eval() -> dict:
-    """The before and after comparison written by `score-wallets-adjusted`."""
-    return _eval_file(config.traders_adjusted_eval_path(), "score-wallets-adjusted")
-
-
-@router.get("/eval/trader-ranking")
-def trader_ranking_eval() -> dict:
-    """The ranking comparison of decision 0018 ({"dev": ..., "unseen": ...})."""
-    return _eval_file(config.trader_ranking_eval_path(), "scripts/eval_trader_ranking.py")

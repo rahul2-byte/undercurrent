@@ -22,8 +22,7 @@ import duckdb
 import numpy as np
 
 from undercurrent import config
-from undercurrent.api import threads as api
-from undercurrent.api.live import _db, _query, _summary
+from undercurrent.api import live as api
 from undercurrent.live.store import verify
 from undercurrent.live.threads import GRACE_S
 from undercurrent.trades.core import HORIZON_S
@@ -47,10 +46,10 @@ def share(items: list, events: dict[str, str]) -> dict:
 
 def main() -> None:
     name = sys.argv[1] if len(sys.argv) > 1 else "december"
-    s = _summary(name)
+    s = api._summary(name)
     start, _, last = s["state"][:3]
-    with _db(name) as con:
-        rows = _query(con, f"SELECT {api.COLS}, {api.FIRST} FROM threads t ORDER BY opened_ts")
+    with api._db(name) as con:
+        rows = api._query(con, f"SELECT {api.COLS}, {api.FIRST} FROM threads t ORDER BY opened_ts")
         found = [api._thread(r, True, set()) for r in rows]
         log = verify(con)
     with duckdb.connect(str(config.warehouse_path()), read_only=True) as w:

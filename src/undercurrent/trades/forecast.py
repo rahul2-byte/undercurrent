@@ -30,8 +30,7 @@ import pyarrow.parquet as pq
 from sklearn.metrics import average_precision_score
 
 from undercurrent import config
-from undercurrent.live import feature_sample
-from undercurrent.trades import context, recipe
+from undercurrent.trades import context, feature_sample, recipe
 from undercurrent.trades.unseen import GAP, SPLITS
 
 FITTED_UNTIL = SPLITS["dev_val"] - GAP  # the model saw no order after this
@@ -114,8 +113,9 @@ def _resolution_share(path: Path) -> float | None:
     market settling. The page says so: they are the easiest ones to see coming."""
     quote = lambda p: "'" + str(p).replace("'", "''") + "'"  # noqa: E731
     con = duckdb.connect()
+    moves = quote(config.table_path("moves"))
     row = con.execute(f"""
-        SELECT avg((kind = 'resolution')::INT) FROM read_parquet({quote(config.moves_path())})
+        SELECT avg((kind = 'resolution')::INT) FROM read_parquet({moves})
         WHERE start_ts >= {FROM_TS}
           AND market_id IN (SELECT market_id FROM read_parquet({quote(path)}))""").fetchone()
     con.close()
@@ -128,15 +128,15 @@ def build(log=print) -> dict:
     if not samples:
         raise SystemExit("no feature sample: run scripts/unseen_test.py inputs first")
     model = joblib.load(config.models_dir() / "trade_models_v2.joblib")["move_coming"]
-    table = recipe.load_table(samples[0], config.moves_path(), threads=THREADS,
+    table = recipe.load_table(samples[0], config.table_path("moves"), threads=THREADS,
                               where=f"s.uniform AND s.ts >= {FROM_TS}")
     log(f"{len(table.ts):,} sampled orders from {datetime.fromtimestamp(FROM_TS, UTC):%d %b %Y}")
     pts = points(table, model)
-    out = config.move_forecast_path()
+    out = config.table_path("move_forecast")
     write(pts, out)
     result = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), **evaluate(pts),
               "resolution_share": _resolution_share(out)}
-    config.move_forecast_eval_path().parent.mkdir(parents=True, exist_ok=True)
-    config.move_forecast_eval_path().write_text(json.dumps(result, indent=1))
+    config.eval_path("move_forecast_eval").parent.mkdir(parents=True, exist_ok=True)
+    config.eval_path("move_forecast_eval").write_text(json.dumps(result, indent=1))
     log(f"{len(pts['ts']):,} points written to {out}")
     return result

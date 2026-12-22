@@ -29,8 +29,7 @@ import joblib
 import numpy as np
 
 from undercurrent import config
-from undercurrent.live import feature_sample
-from undercurrent.trades import recipe, unseen
+from undercurrent.trades import feature_sample, recipe, unseen
 from undercurrent.trades.core import HORIZON_S
 
 HOURS = ["h_to_end"]
@@ -43,8 +42,8 @@ def folder(data: str) -> tuple[recipe.Table, np.ndarray, dict]:
     """The orders of one data folder, and 1 when a move other than the market ending is near."""
     os.environ["UNDERCURRENT_DATA"] = data
     sample = sorted(feature_sample.cache_dir().glob("sample-*.parquet"))[0]
-    t = recipe.load_table(sample, config.moves_path())
-    moves = Path(config.moves_path())
+    t = recipe.load_table(sample, config.table_path("moves"))
+    moves = Path(config.table_path("moves"))
     con = duckdb.connect(config={"memory_limit": "2GB", "threads": 6})
     near = con.sql(f"""
         WITH m AS (SELECT market_id, start_ts FROM '{moves}' WHERE kind <> 'resolution')

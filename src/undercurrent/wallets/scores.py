@@ -175,7 +175,6 @@ class ReasonBook:
         return np.searchsorted(r, v, side="right") / max(len(r), 1)
 
 
-REASON_FEATURES = ("usd", "mean_order", "top_share", "pre_move_share", "mo_6h", "first_usd")
 
 
 def reason_reference(f: dict[str, np.ndarray]) -> dict[str, np.ndarray]:

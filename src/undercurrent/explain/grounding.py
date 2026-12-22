@@ -1,6 +1,6 @@
 """Grounding checker: is every claim in an explanation backed by the evidence pack?
 
-It runs on every explanation, rule-based or LLM, and checks three things mechanically:
+It runs on every explanation and checks three things mechanically:
  1. citation validity   every evidence id cited (in `timeline[].evidence_ids` or as [id] in the
                         summary text) exists in the pack's id set;
  2. timestamp grounding every timeline `ts` is within tolerance of the timestamp of at least one
@@ -9,9 +9,8 @@ It runs on every explanation, rule-based or LLM, and checks three things mechani
  3. driver consistency  the claimed driver agrees with the lead-time facts recomputed from the
                         pack (news needs relevant news not clearly after the start; flow needs
                         trading clearly before the news seen, or none seen, and some flow).
-Why mechanical: a model can write a fluent, wrong sentence. These checks catch invented ids,
-shifted times and a driver the facts contradict, without a second model. They do not check that a
-sentence's meaning matches the evidence, so the hand-label review (evaluate.py) still matters.
+Why mechanical: these checks catch invented ids, shifted times and a driver the facts contradict,
+whoever wrote the text. They do not check that a sentence's meaning matches the evidence.
 Ungrounded timeline entries are dropped from `clean`; ungrounded ids in the summary are flagged.
 """
 
@@ -23,7 +22,6 @@ from undercurrent.explain.facts import UNCERTAINTY_S, all_facts
 from undercurrent.explain.timeline import evidence_times
 
 _CITE = re.compile(r"\[((?:move|trade|order|wallet|news|persist):[^\]\s]+)\]")
-DRIVERS = ("news", "flow", "unclear")
 
 
 def check(expl: dict, pack: dict) -> dict:

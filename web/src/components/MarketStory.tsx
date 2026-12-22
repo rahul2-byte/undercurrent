@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Link } from "react-router";
 import type { Bar, BarsResponse, MarketMoves, MarketSummary, Move } from "../api";
-import { fmtCents, fmtCount, fmtDayMonth, fmtUsd, fmtUtc } from "../format";
-import { useApi } from "../useApi";
 import { BoatShape } from "./Boat";
 import MarketPicture from "./MarketPicture";
+import { fmtCents, fmtCount, fmtDayMonth, fmtUsd, fmtUtc } from "../format";
+import { useApi } from "../useApi";
 
 // The lead figure: one real market as the project sees it. The line is the price of Yes, the ground
 // is the money traded, and each marker is a price move the detector found. The boat rides the price

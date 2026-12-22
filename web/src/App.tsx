@@ -1,30 +1,61 @@
+// The shell of the site: header, routes and footer, with the brand mark, theme button and 404 page.
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
-import { Shoreline } from "./components/Boat";
-import Brand from "./components/Brand";
-import ThemeToggle from "./components/ThemeToggle";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Calm, Shoreline } from "./components/Boat";
+import { useTitle } from "./components/Page";
 import BoardPage from "./pages/Board";
 import EvaluationPage from "./pages/Evaluation";
 import GuidePage from "./pages/Guide";
-import LivePage from "./pages/Live";
 import MarketPage from "./pages/Market";
 import MarketsPage from "./pages/Markets";
 import MovePage from "./pages/Move";
 import MovesPage from "./pages/Moves";
-import NotFoundPage from "./pages/NotFound";
 import OverviewPage from "./pages/Overview";
 import UnusualPage from "./pages/Unusual";
 import WalletPage from "./pages/Wallet";
 import WalletsPage from "./pages/Wallets";
 import WashPage from "./pages/Wash";
 import WashClusterPage from "./pages/WashCluster";
+import { setTheme, useTheme } from "./theme";
 
-// The site has two halves: what the system does right now, and the research that says how far to trust
-// it. The top row switches between them; the row below holds the pages of the half you are in.
-const LIVE: [string, string][] = [
-  ["/", "Predictions"],
-  ["/live", "All alerts"],
-];
+// The mark is one of the site's market pictures in small: sky, water, ground. The favicon in
+// index.html is the same drawing.
+function Brand() {
+  return (
+    <svg className="brand-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <path fill="#b9d1fa" d="M0 0h28v28H0z" />
+      <path fill="#5a8df0" d="M0 13L9 10l8 5 11-7v20H0z" />
+      <path fill="#1a56db" d="M0 22l10-3 9 3 9-4v10H0z" />
+    </svg>
+  );
+}
+
+// One button, two states. It names the theme it switches to.
+function ThemeToggle() {
+  const theme = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <button type="button" className="theme-toggle" onClick={() => setTheme(next)} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d={theme === "dark" ? "M9 2a7 7 0 0 0 0 14z" : "M9 2a7 7 0 0 1 0 14z"} fill="currentColor" />
+      </svg>
+    </button>
+  );
+}
+
+function NotFoundPage() {
+  useTitle("No page here");
+  return (
+    <Calm title="Nothing but water out here">
+      The address may be mistyped, or the market, wallet or move is not in this archive. Try the <Link to="/markets">list of markets</Link> or go back to the{" "}
+      <Link to="/">front page</Link>.
+    </Calm>
+  );
+}
+
+// The site has two halves: what the system does right now (one page, the live board), and the research
+// that says how far to trust it. The top row switches between them; the row below holds the research pages.
 const RESEARCH: [string, string][] = [
   ["/research", "Overview"],
   ["/evaluation", "Results"],
@@ -35,13 +66,6 @@ const RESEARCH: [string, string][] = [
   ["/wash", "Wash-like volume"],
   ["/guide", "Guide"],
 ];
-
-const links = (items: [string, string][]) =>
-  items.map(([to, text]) => (
-    <NavLink key={to} to={to} end={to === "/"}>
-      {text}
-    </NavLink>
-  ));
 
 function Search() {
   const [q, setQ] = useState("");
@@ -66,9 +90,9 @@ function Search() {
 }
 
 export default function App() {
-  const { pathname, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const tabs = useRef<HTMLElement>(null);
-  const live = LIVE.some(([to]) => to === pathname);
+  const live = pathname === "/";
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0, behavior: "instant" });
     // On a phone the row of tabs scrolls sideways: keep the current one in view.
@@ -83,7 +107,7 @@ export default function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
+      <header className={`topbar${live ? " solo" : ""}`}>
         <div className="topbar-main">
           <Link className="brand" to="/">
             <Brand />
@@ -100,16 +124,22 @@ export default function App() {
           <Search />
           <ThemeToggle />
         </div>
-        <nav className="tabs-row" aria-label={live ? "Live" : "Research"} ref={tabs}>
-          {links(live ? LIVE : RESEARCH)}
-        </nav>
+        {!live && (
+          <nav className="tabs-row" aria-label="Research" ref={tabs}>
+            {RESEARCH.map(([to, text]) => (
+              <NavLink key={to} to={to}>
+                {text}
+              </NavLink>
+            ))}
+          </nav>
+        )}
       </header>
       <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<BoardPage />} />
           <Route path="/research" element={<OverviewPage />} />
           <Route path="/guide" element={<GuidePage />} />
-          <Route path="/live" element={<LivePage />} />
+          <Route path="/live" element={<Navigate to={{ pathname: "/", search }} replace />} />
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/markets/:id" element={<MarketPage />} />
           <Route path="/moves" element={<MovesPage />} />

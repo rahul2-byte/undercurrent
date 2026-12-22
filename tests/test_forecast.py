@@ -74,10 +74,10 @@ def test_api_is_empty_without_the_files(client):
 
 def test_api_serves_one_market(client):
     pts = forecast.points(table(ROWS), Fake())
-    forecast.write(pts, config.move_forecast_path())
-    assert pq.read_table(config.move_forecast_path()).column("y_any").null_count == 1
-    config.move_forecast_eval_path().parent.mkdir(parents=True, exist_ok=True)
-    config.move_forecast_eval_path().write_text(json.dumps(forecast.evaluate(pts)))
+    forecast.write(pts, config.table_path("move_forecast"))
+    assert pq.read_table(config.table_path("move_forecast")).column("y_any").null_count == 1
+    config.eval_path("move_forecast_eval").parent.mkdir(parents=True, exist_ok=True)
+    config.eval_path("move_forecast_eval").write_text(json.dumps(forecast.evaluate(pts)))
 
     r = client.get("/api/markets/m1/forecast").json()
     assert [(q["ts"] - T0, q["happened"]) for q in r["points"]] == [(20, True), (700, None)]

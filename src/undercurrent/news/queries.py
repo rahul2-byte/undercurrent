@@ -1,7 +1,7 @@
 """Build a GDELT query and a keyword set from a market question, deterministically.
 
-Why rules and not an LLM: the query must be reproducible and cheap (thousands of moves), and a
-reviewer can read exactly why an article was or was not fetched. Why entities first: prediction
+Why rules and not a language model: the query must be reproducible and cheap (thousands of
+moves), and a reviewer can read why an article did or did not match. Why entities first: prediction
 market questions are about named things (people, teams, places, coins). In a news search the
 named things carry the signal, and generic words ("win", "above", "before") only add noise.
 
@@ -10,15 +10,16 @@ Method:
    title, minus question words, months and weekdays. A multi-word phrase beats a single word.
 2. The GDELT query ANDs the two best entity phrases (quoted if multi-word). With one entity it
    adds the longest content word; with none it uses the two longest content words.
-3. Relevance is checked locally later (relevance.py), because GDELT matches the whole article
-   body while we only get the title back.
+3. Titles are scored against the query here too: whole entity phrases first, then keywords.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
+_TOKEN = re.compile(r"[a-z0-9]+")
 STOPWORDS = frozenset("""
 a about above after again against all also am an and any are as at be because been before being
 below between both but by can could did do does doing down during each few for from further had
@@ -132,3 +133,33 @@ def build_query(question: str, event_title: str | None = None) -> NewsQuery | No
     return NewsQuery(query=query, anchors=anchor_tuples, keywords=tuple(keywords),
                      entities=tuple(anchors),
                      terms=tuple(tuple(p.strip('"').lower().split()) for p in parts))
+
+
+# --- titles against a query ------------------------------------------------------------------
+
+def title_tokens(title: str) -> set[str]:
+    toks = set(_TOKEN.findall((title or "").lower().replace("'s", "")))
+    return toks | {t[:-1] for t in toks if t.endswith("s") and len(t) > 4}
+
+
+@lru_cache(maxsize=65536)
+def words(term: str) -> tuple[str, ...]:
+    """A query word split the way titles are ("saint-germain" -> saint, germain)."""
+    return tuple(_TOKEN.findall(term.lower()))
+
+
+def has_phrase(toks: set[str], phrase: tuple[str, ...]) -> bool:
+    return all(w in toks for t in phrase for w in words(t))
+
+
+def score_tokens(toks: set[str], q: NewsQuery) -> dict:
+    """0.6 x the share of entity phrases in the title + 0.4 x the share of keywords in it."""
+    anchors = sum(has_phrase(toks, a) for a in q.anchors) / max(len(q.anchors), 1)
+    kw = [k for k in q.keywords if has_phrase(toks, (k,))]
+    return {"score": round(0.6 * anchors + 0.4 * len(kw) / max(len(q.keywords), 1), 3),
+            "matched": kw}
+
+
+def proximity(seen_ts: int, start_ts: int) -> float:
+    """1 at the move start, falling to 0.5 at 3 hours away (either side)."""
+    return 1.0 / (1.0 + abs(seen_ts - start_ts) / (3 * 3600.0))

@@ -1,9 +1,6 @@
 import { Link } from "react-router";
-import "../eval.css"; // the boat scene
-import "../data.css";
 import { FloatScene } from "./Boat";
-import { findings, Verdict } from "./eval/findings";
-import { useEvalData } from "./eval/useEvalData";
+import { findings, Verdict, useEvalData } from "./eval/findings";
 
 /**
  * How far the page's method can be trusted, said before its data. The words and numbers come from

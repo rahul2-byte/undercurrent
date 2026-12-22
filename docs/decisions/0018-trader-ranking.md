@@ -74,7 +74,7 @@ average 6-hour edge: +0.335 against +0.264). Code: `wallets/ranking.py`,
 ## Follow-up: the website shows the price-adjusted edge and its luck check
 
 The site still showed the unadjusted edge, its permutation test (417 wallets of 26,218 in part 1)
-and "76% of those that passed stayed positive, against 36% of all". Full numbers:
+and "76% of those that passed stayed positive, against 36% of all". Main numbers:
 [methods/traders.md](../methods/traders.md), code `wallets/adjusted.py`.
 
 **Found**

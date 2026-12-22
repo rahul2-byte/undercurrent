@@ -1,7 +1,7 @@
-import { fmtCents, fmtPct0, fmtUsd } from "../../format";
-import type { PulseMarket } from "../../threadApi";
+import type { PulseMarket } from "../../api";
 import { BoatShape } from "../Boat";
 import { Frame } from "../eval/charts";
+import { fmtCents, fmtPct0, fmtUsd } from "../../format";
 
 // The site's picture of "right now": every market that traded in the last hour, as something under
 // water. Height is the chance of a sudden move within 6 hours, left to right is the money of the last

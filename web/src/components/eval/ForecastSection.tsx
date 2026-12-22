@@ -1,8 +1,7 @@
 import { DotIntervalChart, Figure, ReliabilityChart, type DotRow, type RelBin, type Tone } from "./charts";
 import { fci, fdate, fday, fint, fpct, fx, list, num, pair, str } from "./evalutil";
-import type { Finding } from "./findings";
+import type { Finding, EvalData } from "./findings";
 import { Limits, ResultTable, Section } from "./Section";
-import type { EvalData } from "./useEvalData";
 
 // "Will this market's price move in the next six hours?" on the weeks nobody had looked at. Two
 // files feed it: the locked test (unseen) and a later check of what the forecast knows beyond the
@@ -48,7 +47,7 @@ export default function ForecastSection({ d, finding }: { d: EvalData; finding: 
     <Section
       id="move-coming"
       finding={finding}
-      state={{ data: c && u, loading: d.coming.loading || d.unseen.loading, error: d.coming.error ?? d.unseen.error }}
+      state={{ data: c && u, loading: d.coming.loading || d.unseen.loading, error: d.coming.error ?? d.unseen.error, stale: false }}
       command="see scripts/unseen_test.py and scripts/move_coming_check.py"
       figures={
         <>

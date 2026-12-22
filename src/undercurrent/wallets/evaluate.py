@@ -25,8 +25,6 @@ from __future__ import annotations
 import numpy as np
 from scipy import stats as sps
 
-RANKINGS = ("shrunk", "raw", "t", "volume", "hit", "roi", "random")
-
 
 def _topk_mask(score: np.ndarray, k: int) -> np.ndarray:
     """True for the k highest scores (ties broken by position, which is already random)."""

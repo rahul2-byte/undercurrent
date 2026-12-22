@@ -3,11 +3,10 @@ import { useSearchParams } from "react-router";
 import type { MoveKind, MovePage } from "../api";
 import { Calm } from "../components/Boat";
 import Loading from "../components/Loading";
-import { KindBadge, KIND_WORDS, Rail } from "../components/MoveBits";
+import { KindBadge, KIND_WORDS, Rail } from "../components/Marks";
 import MoveTable from "../components/MoveTable";
 import { HowTo, PageHead, Pager } from "../components/Page";
 import { fmtCount, KIND_HELP } from "../format";
-import "../market.css";
 import { useApi } from "../useApi";
 
 const PAGE = 50;
@@ -59,7 +58,7 @@ export default function MovesPage() {
   if (kind !== "all") query.set("kind", kind);
   if (direction) query.set("direction", direction);
   if (minPp) query.set("min_pp", minPp);
-  const { data, error, loading } = useApi<MovePage>(`/api/moves?${query}`, true);
+  const { data, error, loading } = useApi<MovePage>(`/api/moves?${query}`, { keepPrevious: true });
   const pager = data && { page, total: data.total, offset: data.offset, count: data.items.length, onPage: (p: number) => update({ page: String(p) }) };
   const head = HEADS[kind] ?? HEADS.all;
   const none = data?.total === 0 && !q && !window && !direction && !minPp && kind === "all";

@@ -1,4 +1,4 @@
-"""Offline tests of the RPC client and checkpoint, with a fake node.
+"""Offline tests of the RPC client, with a fake node.
 
 What: range cutting, shrinking, rate limits, lagging and archive-limited nodes, and the
 second-node audit of trade logs. Why: these paths
@@ -13,7 +13,6 @@ import time
 import pytest
 
 from undercurrent.live.chain import (
-    Checkpoint,
     FairLock,
     HttpTransport,
     Node,
@@ -162,13 +161,6 @@ def test_confirmed_head_stays_behind_the_newest_block():
     fake.rules["a"] = lambda m, p: ({"result": {"number": hex(10), "timestamp": "0x1"}}
                                     if m == "eth_getBlockByNumber" else None)
     assert rpc.confirmed_head() == 1000 - 128  # a stuck `finalized` tag is not believed
-
-
-def test_checkpoint_round_trip(tmp_path):
-    checkpoint = Checkpoint(tmp_path / "live" / "cp.json")
-    assert checkpoint.load() is None
-    checkpoint.save(42)
-    assert checkpoint.load() == 42
 
 
 def test_node_lock_is_served_in_arrival_order():

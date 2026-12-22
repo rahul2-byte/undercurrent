@@ -1,3 +1,6 @@
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { NA } from "./evalutil";
+
 // Small accessible SVG charts. No chart library: each chart is a few dozen
 // lines, takes plain rows, and copes with missing values (a null draws no mark and says "n/a").
 //
@@ -11,8 +14,6 @@
 // Charts are drawn at their real pixel width (measured), not scaled, so text stays readable on a
 // phone, and long axis labels break into lines. Hovering or focusing a mark shows its exact value; tables below hold every number.
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { NA } from "./evalutil";
 
 export type Tone = "ours" | "base" | "dim" | "wash";
 
@@ -425,78 +426,9 @@ export function SignedColumns({ title, desc, categories, values, emphasis, xLabe
 }
 
 // ---------------------------------------------------------------------------------------------
-// One total per row, split into the part a simple alternative explains (grey) and the rest (blue).
-// Parts stack away from zero, negative ones to the left; the total is printed at the right.
-
-export interface SplitRow {
-  label: string;
-  base: number | null;
-  rest: number | null;
-}
-
-export function SplitBars({ title, desc, rows, keys, fmt }: { title: string; desc: string; rows: SplitRow[]; keys: [string, string]; fmt: (x: number) => string }) {
-  const nums = rows.flatMap((r) => [r.base, r.rest]);
-  const lo = Math.min(0, ...nums.filter(isNum));
-  const hi = Math.max(1e-9, ...rows.map((r) => Math.max(r.base ?? 0, 0) + Math.max(r.rest ?? 0, 0)));
-  const rh = 56;
-  const top = (w: number) => (w < 420 ? 44 : 24);
-  return (
-    <Frame title={title} desc={desc} height={(w) => top(w) + rows.length * rh}>
-      {(w) => {
-        const x = (v: number) => 1 + ((v - lo) / (hi - lo)) * (w - 66);
-        return (
-          <>
-            {keys.map((k, i) => {
-              const p = PAINT[i === 0 ? "base" : "ours"];
-              const kx = w < 420 ? 0 : i * 190;
-              const ky = w < 420 ? 2 + i * 20 : 2;
-              return (
-                <g key={k}>
-                  <rect x={kx + 1} y={ky} width={12} height={12} fill={p.fill} stroke={p.stroke} />
-                  <text x={kx + 20} y={ky + 11} className="note">
-                    {k}
-                  </text>
-                </g>
-              );
-            })}
-            {rows.map((r, i) => {
-              const y = top(w) + i * rh;
-              const ok = isNum(r.base) && isNum(r.rest);
-              const total = ok ? r.base! + r.rest! : null;
-              let right = 0;
-              let left = 0;
-              return (
-                <g key={r.label} data-tip={ok ? `${r.label}: ${fmt(total!)} = ${keys[0].toLowerCase()} ${fmt(r.base!)}, ${keys[1].toLowerCase()} ${fmt(r.rest!)}` : undefined}>
-                  <rect x={0} y={y} width={w} height={rh} fill="transparent" />
-                  <text x={0} y={y + 18} className="row-label">
-                    {r.label}
-                  </text>
-                  {ok &&
-                    [r.base!, r.rest!].map((v, j) => {
-                      const from = v >= 0 ? right : left + v;
-                      if (v >= 0) right += v;
-                      else left += v;
-                      const p = PAINT[j === 0 ? "base" : "ours"];
-                      return <rect key={j} x={x(from)} y={y + 27} width={Math.max(x(from + Math.abs(v)) - x(from), 1.5)} height={16} fill={p.fill} stroke={p.stroke} />;
-                    })}
-                  <line x1={x(0)} x2={x(0)} y1={y + 23} y2={y + 47} className="axis" />
-                  <text x={w} y={y + 40} className="val strong" textAnchor="end">
-                    {total === null ? NA : fmt(total)}
-                  </text>
-                </g>
-              );
-            })}
-          </>
-        );
-      }}
-    </Frame>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
 // Horizontal bars with the value at the tip. For a few plain magnitudes on one scale.
 
-export interface BarRow {
+interface BarRow {
   label: string;
   value: number | null;
   tone?: Tone;
@@ -538,7 +470,7 @@ export function Bars({ title, desc, rows, fmt, max }: { title: string; desc: str
 // Counting chart: one mark per thing ("false alarms in 100 market-days"), so a rate can be seen
 // instead of read. A fraction draws a partly filled last mark.
 
-export interface CountRow {
+interface CountRow {
   label: string;
   value: number | null;
   tone: Tone;

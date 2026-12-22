@@ -5,7 +5,6 @@ Nothing here touches the real data directory or the warehouse.
 
 from __future__ import annotations
 
-import duckdb
 import numpy as np
 import pytest
 
@@ -13,23 +12,6 @@ from undercurrent.trades import core, evaluate
 from undercurrent.trades.core import HORIZON_S, LOG_SHIFT, Orders
 
 # --- YES direction ----------------------------------------------------------------------------
-
-@pytest.mark.parametrize(("direction", "side", "expected"), [
-    ("BUY", "token1", 1),    # buys YES
-    ("SELL", "token2", 1),   # sells NO: same as buying YES
-    ("SELL", "token1", -1),  # sells YES
-    ("BUY", "token2", -1),   # buys NO
-])
-def test_yes_direction_all_four_combinations(direction, side, expected):
-    assert core.yes_direction(direction, side) == expected
-    # the SQL expression used against the warehouse must agree with the Python function
-    con = duckdb.connect()
-    got = con.execute(
-        f"SELECT {core.SQL_YES_DIR} FROM (SELECT ? AS taker_direction, ? AS nonusdc_side)",
-        [direction, side],
-    ).fetchone()[0]
-    assert got == expected
-
 
 # --- synthetic orders -------------------------------------------------------------------------
 

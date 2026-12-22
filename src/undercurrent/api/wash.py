@@ -13,7 +13,6 @@ Wording: "wash-like" and "linked" describe patterns in fills, never intent.
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -147,7 +146,7 @@ class MarketWash(BaseModel):
 
 def _src(name: str) -> str | None:
     """`read_parquet('...')` for a derived file, or None when it does not exist yet."""
-    path = config.wash_path(name)
+    path = config.table_path(name)
     if not path.exists():
         return None
     return "read_parquet('" + str(path).replace("'", "''") + "')"
@@ -363,12 +362,3 @@ def market_wash(market_id: str, db: Db) -> MarketWash:
         [market_id]).fetchall()] if ed else []
     return MarketWash(market_id=market_id, available=True, **r[0],
                       top_pairs=[PairRow(**p) for p in pairs], cluster_ids=cids)
-
-
-@router.get("/eval/wash")
-def wash_eval() -> dict:
-    """The evaluation written by `detect-wash` (derived/eval/wash_eval.json)."""
-    path = config.wash_eval_path()
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="wash evaluation not found; run detect-wash")
-    return json.loads(path.read_text())

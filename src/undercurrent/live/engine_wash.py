@@ -40,7 +40,6 @@ class WashBook:
         self.records: dict[str, dict] = {}  # today's alerts
         self.market_usd: dict[int, tuple[float, float]] = {}  # today: (wash-like, reported)
         self.changed: dict[str, dict] = {}
-        self.finished_days: list[tuple[int, int, float, float]] = []  # (day, market, wash, usd)
 
     def add(self, rows: np.ndarray) -> None:
         self.buf.extend(rows)
@@ -144,12 +143,11 @@ class WashBook:
         self.market_usd.pop(m, None)
 
     def end_day(self, day: int, now: int) -> None:
-        """Make today's alerts final, note each market's totals and forget the day's fills."""
+        """Make today's alerts final and forget the day's fills."""
         for rec in self.records.values():
             if rec["status"] == "open":
                 rec.update(status="final", updated_ts=now)
                 self.changed[rec["id"]] = rec
-        self.finished_days += [(day, m, w, u) for m, (w, u) in self.market_usd.items()]
         v = self.buf.view()
         rest = v[v["ts"] >= (day + 1) * DAY].copy()
         self.buf = Buf(WASH, max(1024, len(rest)))

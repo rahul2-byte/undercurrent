@@ -1,4 +1,4 @@
-"""A polite JSON-RPC client for public Polygon nodes, and the follower's checkpoint.
+"""A polite JSON-RPC client for public Polygon nodes.
 
 What: calls keyless public nodes, fetches logs over any block range in pieces each node
 accepts, says which block is safe to read, and remembers the last block handed on.
@@ -521,22 +521,3 @@ def _write_json(path: Path, value: object) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(value))
     os.replace(tmp, path)
-
-
-class Checkpoint:
-    """The last block handed on, for `chain-tail --resume`.
-
-    A consumer that stores trades keeps its own position and passes `start_block`.
-    """
-
-    def __init__(self, path: Path):
-        self.path = path
-
-    def load(self) -> int | None:
-        try:
-            return int(json.loads(self.path.read_text())["last_block"])
-        except FileNotFoundError:
-            return None
-
-    def save(self, block: int) -> None:
-        _write_json(self.path, {"last_block": block, "saved_at": int(time.time())})

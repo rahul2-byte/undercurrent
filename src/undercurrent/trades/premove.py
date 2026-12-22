@@ -27,8 +27,7 @@ import numpy as np
 import pyarrow as pa
 
 from undercurrent import config
-from undercurrent.live import feature_sample
-from undercurrent.trades import context, recipe, track_record
+from undercurrent.trades import context, feature_sample, recipe, track_record
 from undercurrent.trades.forecast import CORRECTED, FITTED_UNTIL, FROM_TS
 from undercurrent.trades.unseen import GAP, _at, _best_f1, compare
 
@@ -53,7 +52,7 @@ def score(sample, model: recipe.ModelV2, start: int, end: int, log=print) -> pa.
                            "ORDER BY ts, block, first_log").to_arrow_table()
         if not keys.num_rows:
             continue
-        table = recipe.load_table(sample, config.moves_path(), where, THREADS)
+        table = recipe.load_table(sample, config.table_path("moves"), where, THREADS)
         if len(table.ts) != keys.num_rows:
             raise RuntimeError(f"{len(table.ts)} rows of inputs for {keys.num_rows} orders")
         probs.append(model.probability(table.cols(model.features)))
@@ -73,7 +72,7 @@ def write(scores: pa.Table, out) -> int:
     tmp = out.with_suffix(".tmp")
     con.execute(f"""
         COPY (SELECT t.* REPLACE (v2.prob AS prob_b, 'test' AS split), t.prob_b AS prob_first
-              FROM read_parquet({_quote(config.trade_scores_path())}) t
+              FROM read_parquet({_quote(config.table_path("trade_scores"))}) t
               JOIN v2 USING (block_number, log_index)
               ORDER BY t.market_id, t.block_number, t.log_index)
         TO {_quote(tmp)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 50000)""")
@@ -119,13 +118,13 @@ def build(workers: int = 3, log=print) -> dict:
     track_record.build(sample, workers=workers)
     log("wallet track record done")
     scores = score(sample, model, FROM_TS, end, log)
-    n = write(scores, config.premove_scores_path())
+    n = write(scores, config.table_path("premove_scores"))
     result = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
               "model": {"fitted_until": FITTED_UNTIL, "corrected_on": list(CORRECTED),
                         "from": FROM_TS, "to": end},
               "orders_scored": scores.num_rows, "orders_written": n,
-              **evaluate(config.premove_scores_path())}
-    config.premove_eval_path().parent.mkdir(parents=True, exist_ok=True)
-    config.premove_eval_path().write_text(json.dumps(result, indent=1))
-    log(f"{n:,} orders written to {config.premove_scores_path()}")
+              **evaluate(config.table_path("premove_scores"))}
+    config.eval_path("premove_eval").parent.mkdir(parents=True, exist_ok=True)
+    config.eval_path("premove_eval").write_text(json.dumps(result, indent=1))
+    log(f"{n:,} orders written to {config.table_path("premove_scores")}")
     return result

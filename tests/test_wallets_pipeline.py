@@ -15,7 +15,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from conftest import _market, _trade, _write
+from conftest import _market, _trade, _write, weighted_mean_and_cluster_se
 
 from undercurrent import config
 from undercurrent.moves.core import MoveParams
@@ -87,7 +87,7 @@ def build(data_dir, variant: int = 0):
     orders.sort(key=lambda o: (o["market_id"], o["block_number"], o["log_index"]))
     t = pa.Table.from_pylist(orders).cast(SCORES_SCHEMA)
     config.derived_dir().mkdir(parents=True, exist_ok=True)
-    pq.write_table(t, config.trade_scores_path())
+    pq.write_table(t, config.table_path("trade_scores"))
     build_warehouse()
 
 
@@ -103,7 +103,7 @@ def scored(data_dir, monkeypatch):
     monkeypatch.setattr(wallets_run, "check_free_disk", lambda *_: None)
     build(data_dir)
     summary = run()
-    return summary, pq.read_table(config.wallet_scores_path()).to_pydict()
+    return summary, pq.read_table(config.table_path("wallet_scores")).to_pydict()
 
 
 def rows_of(scores: dict, period: str) -> dict[str, dict]:
@@ -114,7 +114,7 @@ def rows_of(scores: dict, period: str) -> dict[str, dict]:
 def test_end_to_end_outputs_and_skill_is_found(scored, data_dir):
     summary, sc = scored
     assert summary["orders"] == N_MARKETS * N_STEPS
-    om = pq.read_table(config.order_markouts_path())
+    om = pq.read_table(config.table_path("order_markouts"))
     assert om.num_rows == N_MARKETS * N_STEPS
     taker = om.column("taker").to_pylist()
     assert taker == sorted(taker)  # sorted by wallet for fast profile lookups
@@ -139,7 +139,7 @@ def test_end_to_end_outputs_and_skill_is_found(scored, data_dir):
     assert thin and all(r["edge_6h"] < r["mo_6h"] for r in thin)
     assert 0 <= min(r["anom_pct"] for r in rec.values() if r["anom_pct"] is not None)
     assert all(isinstance(r["reasons"], list) for r in rec.values())
-    ev = json.loads(config.traders_eval_path().read_text())
+    ev = json.loads(config.eval_path("traders_eval").read_text())
     assert ev["counts"]["recent_2026"]["q_lt_0.1"] >= 4
     assert "primary_broad" in ev["persistence"] and ev["case_studies"]["top_edge_p1"]
     assert "insider" not in json.dumps(ev).lower()
@@ -148,15 +148,14 @@ def test_end_to_end_outputs_and_skill_is_found(scored, data_dir):
 
 def test_sql_stage_matches_a_direct_computation(scored):
     """The cluster-robust t from the SQL sums equals the reference implementation."""
-    from undercurrent.wallets import stats
 
     _, sc = scored
-    om = pq.read_table(config.order_markouts_path()).to_pydict()
+    om = pq.read_table(config.table_path("order_markouts")).to_pydict()
     w = SKILLED[0]
     idx = [i for i, t in enumerate(om["taker"]) if t == w and om["mo_6h"][i] is not None]
     x = np.array([om["mo_6h"][i] for i in idx], dtype=np.float64)
     usd = np.array([om["usd"][i] for i in idx], dtype=np.float64)
-    theta, se, t = stats.weighted_mean_and_cluster_se(x, usd, np.array(
+    theta, se, t = weighted_mean_and_cluster_se(x, usd, np.array(
         [om["market_id"][i] for i in idx]))
     got = rows_of(sc, "recent_2026")[w]
     assert got["mo_6h"] == pytest.approx(theta, rel=1e-4)
@@ -164,7 +163,7 @@ def test_sql_stage_matches_a_direct_computation(scored):
 
 
 def test_markouts_crossing_the_window_end_are_flagged(scored):
-    om = pq.read_table(config.order_markouts_path()).to_pydict()
+    om = pq.read_table(config.table_path("order_markouts")).to_pydict()
     end = config.WINDOW_BOUNDS["recent_2026"][1]
     for ts, cut, m24 in zip(om["ts"], om["cut"], om["mo_24h"], strict=True):
         if ts + 86400 >= end:
@@ -180,7 +179,7 @@ def test_p2_data_cannot_change_p1_scores(data_dir, monkeypatch):
     for variant in (0, 1):
         build(data_dir, variant)
         run()
-        got.append(rows_of(pq.read_table(config.wallet_scores_path()).to_pydict(), "p1"))
+        got.append(rows_of(pq.read_table(config.table_path("wallet_scores")).to_pydict(), "p1"))
     a, b = got
     assert set(a) == set(b) and len(a) > 20
     changed_p2 = False
@@ -192,11 +191,11 @@ def test_p2_data_cannot_change_p1_scores(data_dir, monkeypatch):
             else:
                 assert u == v or (v != v and u != u), (w, k)
     # the variant really changed p2
-    pa_ = pq.read_table(config.wallet_scores_path()).to_pydict()
+    pa_ = pq.read_table(config.table_path("wallet_scores")).to_pydict()
     changed_p2 = len(rows_of(pa_, "p2")) > 0
     assert changed_p2
-    assert max(o for o in pq.read_table(config.order_markouts_path()).column("ts").to_pylist()
-               ) >= P2_START > P1_END
+    times = pq.read_table(config.table_path("order_markouts")).column("ts").to_pylist()
+    assert max(times) >= P2_START > P1_END
 
 
 def test_trial_runs_never_overwrite_real_outputs(data_dir, monkeypatch):
@@ -205,7 +204,7 @@ def test_trial_runs_never_overwrite_real_outputs(data_dir, monkeypatch):
     build(data_dir)
     run(limit_markets=5)
     assert (config.derived_dir() / "dev" / "wallet_scores.parquet").exists()
-    assert not config.wallet_scores_path().exists()
+    assert not config.table_path("wallet_scores").exists()
 
 
 def test_needs_trade_scores_first(data_dir, warehouse):

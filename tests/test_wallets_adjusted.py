@@ -10,6 +10,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from conftest import weighted_mean_and_cluster_se
 from test_wallets_api import A1, A2, A3, write_markouts, write_scores
 
 from undercurrent import config
@@ -55,7 +56,7 @@ def test_wallet_sums_give_the_reference_cluster_robust_error():
     se = stats.se_from_cluster_sums(sums["u6"], sums["w6"], sums["g6"])
     for o in range(3):
         m = owner == o
-        mean, want_se, _ = stats.weighted_mean_and_cluster_se(x[m], usd[m], market[m])
+        mean, want_se, _ = weighted_mean_and_cluster_se(x[m], usd[m], market[m])
         assert sums["s6"][o] / sums["w6"][o] == pytest.approx(mean)
         assert se[o] == pytest.approx(want_se)
         assert sums["g6"][o] == len(np.unique(market[m]))
@@ -118,7 +119,7 @@ def _write_om(p2_seed: int = 2) -> None:
         ("taker", pa.string()), ("market_id", pa.string()), ("window", pa.string()),
         ("ts", pa.int64()), ("direction", pa.int8()), ("usd", pa.float32()),
         ("price", pa.float32()), ("mo_6h", pa.float32()), ("mkt_start", pa.int64())])
-    path = config.order_markouts_path()
+    path = config.table_path("order_markouts")
     path.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(rows).cast(schema), path)
 
@@ -130,7 +131,7 @@ def _scores(out) -> dict[tuple[str, str], dict]:
 
 def test_command_removes_the_price_and_writes_only_its_two_files(data_dir):
     _write_om()
-    om = config.order_markouts_path()
+    om = config.table_path("order_markouts")
     before = om.read_bytes()
     res = adj.score_wallets_adjusted(**SMALL)
     derived = config.derived_dir()
@@ -155,7 +156,7 @@ def test_command_removes_the_price_and_writes_only_its_two_files(data_dir):
     assert set(res["sensitivity"]) == {"ranking", "1c", "2c", "5c", "leave_one_out"}
     cal = res["calibration"]["p1"]
     assert cal["placebo_unadjusted"]["n_q_lt_0.1"] > cal["placebo_adjusted"]["n_q_lt_0.1"]
-    saved = json.loads(config.traders_adjusted_eval_path().read_text())
+    saved = json.loads(config.eval_path("traders_adjusted_eval").read_text())
     assert saved["periods"]["p1"]["tested"] == p1["tested"]
     assert {r["period"] for r in s.values()} == set(adj.OUT_PERIODS)
 
@@ -183,7 +184,7 @@ def _write_adjusted(rows: list[tuple]) -> None:
     for c, v in (("edge_adj_lo", -0.5), ("edge_adj_hi", 0.5), ("mo_adj", 0.2), ("side", 0.9),
                  ("hit_adj", 0.01), ("hit_price", 0.7), ("price_part", 0.3)):
         d[c] = [v] * n
-    pq.write_table(pa.table(d), config.wallet_scores_adjusted_path())
+    pq.write_table(pa.table(d), config.table_path("wallet_scores_adjusted"))
 
 
 def test_api_without_the_adjusted_file_is_as_before(client):
@@ -224,12 +225,3 @@ def test_api_adds_the_adjusted_fields_and_sorts_by_them(client):
     assert periods["p1"]["edge_adj"] == 0.05 and periods["recent_2026"]["edge_adj"] == -0.1
     assert periods["p1"]["price_part"] == 0.3 and periods["p1"]["hit_price"] == 0.7
     assert client.get(f"/api/wallets/{A2}").json()["periods"][0]["q_adj"] == 0.01
-
-
-def test_new_eval_endpoints(client):
-    for path, name in ((config.traders_adjusted_eval_path(), "traders-adjusted"),
-                       (config.trader_ranking_eval_path(), "trader-ranking")):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"ok": name}))
-        assert client.get(f"/api/eval/{name}").json() == {"ok": name}
-        assert client.post(f"/api/eval/{name}").status_code == 405

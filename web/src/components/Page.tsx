@@ -1,6 +1,13 @@
-import type { ReactNode } from "react";
+// What every page shares: the browser title, page head, table box and pager.
+import { useEffect, type ReactNode } from "react";
 import { fmtCount } from "../format";
-import { useTitle } from "../title";
+
+// The browser tab names the page, so several open markets can be told apart.
+export function useTitle(title: string | null | undefined) {
+  useEffect(() => {
+    document.title = title ? `${title} · Undercurrent` : "Undercurrent";
+  }, [title]);
+}
 
 // Shared page furniture, so that every page opens the same way: a title, what you are looking at
 // in one or two sentences, and beside it (`side`) the key to the marks used on the page.
